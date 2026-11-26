@@ -4,7 +4,7 @@ A control panel for [Hamlib](https://hamlib.github.io/)'s `rigctld` and the audi
 amateur radio transceiver – written in Rust.
 
 TrxCtrl starts and supervises `rigctld`, shows frequency, mode and meters of the rig, and
-gives quick access to bands, power and PTT. Other programs such as WSJT-X connect to the same
+gives quick access to bands, power and PTT. Other programs such as Pat (Winlink) or data2g connect to the same
 `rigctld`, so TrxCtrl can stay open next to them.
 
 ![TrxCtrl main window](docs/screenshot.png)
@@ -105,10 +105,24 @@ trxctrl config set --callsign N0CALL --on-exit ask
 
 `--device ttyUSB2` is replaced by the stable `/dev/serial/by-…` path automatically.
 
-### Using it with WSJT-X and other programs
+### Using it with Pat, data2g and other programs
 
-In WSJT-X choose the rig **Hamlib NET rigctl** and enter the address and port of the
-TrxCtrl profile (default `127.0.0.1:4532`). Each profile uses its own port.
+Programs that support Hamlib's network protocol connect to the `rigctld` started by
+TrxCtrl – use the address and port of the TrxCtrl profile (default `127.0.0.1:4532`).
+Each profile uses its own port.
+
+Example for [Pat](https://getpat.io/) (Winlink), in `config.json`:
+
+```json
+"hamlib_rigs": {
+  "ftdx10": { "address": "localhost:4532", "network": "tcp" }
+}
+```
+
+and reference `"rig": "ftdx10"` in the transport section (e.g. `ardop` or `varahf`).
+
+For data2g, select the Hamlib/rigctld (NET rigctl) connection and enter the same address
+and port.
 
 ## Operation
 
