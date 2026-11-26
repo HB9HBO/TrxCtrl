@@ -12,6 +12,7 @@ pub mod config;
 pub mod daemon;
 pub mod freq;
 pub mod hamlib;
+pub mod i18n;
 pub mod mode;
 pub mod paths;
 pub mod rig;

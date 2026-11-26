@@ -1,0 +1,20 @@
+[package]
+name = "trxctrl-gui"
+description = "Graphical user interface of TrxCtrl (egui)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+trxctrl-core = { path = "../trxctrl-core" }
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "accesskit"] }
+egui = "0.37"
+tokio = { workspace = true }
+tracing = { workspace = true }
+png = { version = "0.18", optional = true }
+
+[features]
+# Developer aid: TRXCTRL_SCREENSHOT=<file.png> saves a picture of the window and quits.
+dev-screenshot = ["dep:png"]

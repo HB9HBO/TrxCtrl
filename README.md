@@ -1,63 +1,176 @@
 # TrxCtrl
 
-Steuerpult für `rigctld` (Hamlib) und die Audiopegel eines Transceivers.
-Spezifikation: [SPEZIFIKATION.md](SPEZIFIKATION.md)
+A control panel for [Hamlib](https://hamlib.github.io/)'s `rigctld` and the audio levels of an
+amateur radio transceiver – written in Rust.
 
-**Stand: Phase 1** – Kern (Konfiguration mit Profilen, Geräteerkennung, rigctld-Verwaltung,
-Rig-Steuerung) und ein Kommandozeilenprogramm zum Testen. GUI folgt in Phase 2.
+TrxCtrl starts and supervises `rigctld`, shows frequency, mode and meters of the rig, and
+gives quick access to bands, power and PTT. Other programs such as WSJT-X connect to the same
+`rigctld`, so TrxCtrl can stay open next to them.
 
-## Voraussetzungen
+![TrxCtrl main window](docs/screenshot.png)
+
+> **Status: early development (phase 2 of 6).** Core, rig control and the graphical user
+> interface work; audio level control and the tune function are next. Tested with a
+> Yaesu FTDX-10 on Linux. The detailed specification (German) is in
+> [SPEZIFIKATION.md](SPEZIFIKATION.md), a German README in [README.de.md](README.de.md).
+
+## Features
+
+- **rigctld management** – starts the locally installed `rigctld` with the profile's settings,
+  or attaches to one that is already running. Status LED: green = running,
+  yellow = starting/stopping, red = error. On exit, `rigctld` can be stopped, kept running,
+  or you are asked.
+- **Device profiles** – several transceivers with their own rigctld, audio, tune and band
+  settings.
+- **Reliable serial port selection** – ports are listed with USB vendor/product, serial
+  number and interface (e.g. *CP2105 · Yaesu Enhanced port (CAT)*), and stored as stable
+  `/dev/serial/by-id` or `/dev/serial/by-path` links instead of `ttyUSB0`.
+- **Seven-segment frequency display** – the mouse wheel over a digit changes exactly that
+  digit; click for direct input. Digits are dimmed outside the configured band edges.
+- **Mode buttons** USB, LSB, USB-Data, LSB-Data (more modes in a drop-down).
+- **Band buttons** that recall the last frequency and mode per band (VFO A). Band plans of
+  IARU Regions 1, 2 and 3 are built in; edges, start frequency and mode are editable.
+- **Meters** S, power, ALC and SWR; power setting in watts; PTT.
+- **Settings dialog** with all rigctld parameters, connection test and command-line
+  preview. Shown automatically on first start.
+- **Scalable user interface** (50–300 %, also Ctrl + / Ctrl − / Ctrl 0).
+- **Languages** English and German; further languages can be added as text files.
+- **Command line** for scripting and testing (`trxctrl status`, `trxctrl freq 14.074`, …).
+
+### Planned
+
+- Input/output audio level control of the sound device, like pavucontrol (PulseAudio/PipeWire
+  first)
+- Tune button (sends a tone, keys the rig with reduced power and a timeout)
+- Text user interface (TUI) when no display is available
+- macOS and Windows support (the code is kept portable from the start)
+
+## Requirements
 
 - Rust (stable, ≥ 1.85)
-- Hamlib mit `rigctld` im `PATH` (oder Pfad im Profil setzen)
-- Linux: Benutzer in der Gruppe `dialout` für den Zugriff auf serielle Ports
+- Hamlib with `rigctld` in `PATH` (or set the path in the profile)
+- Linux: your user must be in the `dialout` group to access serial ports
+- Linux build dependencies for the GUI: the usual X11/Wayland development libraries
+  (e.g. on Debian/Ubuntu `libxkbcommon-dev libwayland-dev libgl-dev`)
 
-## Bauen und testen
+## Build
 
 ```sh
+git clone https://github.com/HB9HBO/TrxCtrl.git
+cd TrxCtrl
 cargo build --release
-cargo test --workspace        # Integrationstests nutzen rigctld -m 1 (Dummy), falls installiert
+./target/release/trxctrl
 ```
 
-## Ersteinrichtung (Beispiel Yaesu FTDX-10)
+Tests (the integration tests use the Hamlib dummy rig `rigctld -m 1` if installed):
 
 ```sh
-trxctrl ports                                  # serielle Ports mit USB-ID, Seriennummer, Hinweis
-trxctrl models yaesu ftdx                      # Hamlib-Modellnummer suchen → 1042
+cargo test --workspace
+```
+
+## First start
+
+Without a configuration file, TrxCtrl opens the settings dialog:
+
+1. **General** – callsign, language, scaling, what happens to `rigctld` on exit.
+2. **rigctld** – transceiver model (searchable), serial port, baud rate, PTT type,
+   address and port. *Local only* (default) makes `rigctld` listen on `127.0.0.1`; switch it
+   off to listen on `0.0.0.0` so it is reachable from the network.
+   Use **Test connection** to check the settings before saving.
+3. **Bands** – enable/disable bands, adjust edges and start frequencies, choose the IARU
+   region.
+
+The configuration is stored in
+
+| OS      | Path                                                 |
+|---------|------------------------------------------------------|
+| Linux   | `~/.config/TrxCtrl/Settings.ini`                     |
+| macOS   | `~/Library/Application Support/TrxCtrl/Settings.ini` |
+| Windows | `%APPDATA%\TrxCtrl\Settings.ini`                     |
+
+### Example: Yaesu FTDX-10
+
+The FTDX-10 has a CP2105 dual USB-to-UART bridge: interface 0 (*Enhanced port*) is CAT,
+interface 1 (*Standard port*) can be used for PTT via RTS/DTR. Choose Hamlib model
+**1042 (Yaesu FTDX-10)**, the *Enhanced port* and 38400 baud (matching the rig's menu).
+
+The same from the command line:
+
+```sh
+trxctrl ports                                  # serial ports with USB ID, serial number, hint
+trxctrl models yaesu ftdx                      # find the Hamlib model number → 1042
 trxctrl profile add FTDX-10 --model 1042 --device ttyUSB2 --baud 38400
-trxctrl config set --callsign HB9XYZ --on-exit ask
+trxctrl config set --callsign N0CALL --on-exit ask
 ```
 
-`--device ttyUSB2` wird automatisch durch den stabilen Pfad
-(`/dev/serial/by-id/…` bzw. `/dev/serial/by-path/…`) ersetzt.
+`--device ttyUSB2` is replaced by the stable `/dev/serial/by-…` path automatically.
 
-## Bedienung
+### Using it with WSJT-X and other programs
+
+In WSJT-X choose the rig **Hamlib NET rigctl** and enter the address and port of the
+TrxCtrl profile (default `127.0.0.1:4532`). Each profile uses its own port.
+
+## Operation
+
+| Action                          | How                                             |
+|---------------------------------|-------------------------------------------------|
+| Change frequency                | mouse wheel over a digit; ↑ / ↓ standard step   |
+| Enter frequency                 | click on the display (`14.074`, `7074k`, …)     |
+| Band / mode                     | buttons below the display                       |
+| Back to receive immediately     | Esc                                             |
+| Settings                        | Ctrl + ,                                        |
+| Zoom                            | Ctrl + / Ctrl − / Ctrl 0                        |
+| rigctld output                  | **Log** button                                  |
+
+## Command line
+
+Without a command, TrxCtrl starts the GUI (or, later, the TUI if no display is available).
 
 ```sh
-trxctrl run                     # rigctld starten (oder an laufenden anhängen), Live-Anzeige, Ctrl+C beendet
-trxctrl status                  # einmalige Abfrage
-trxctrl freq 14.074             # Frequenz: 14074000, 14.074, 7074k, 14.074.000
+trxctrl run                     # start rigctld (or attach), live view, Ctrl+C ends
+trxctrl status                  # single query
+trxctrl freq 14.074             # 14074000, 14.074, 7074k, 14.074.000
 trxctrl mode usb-data           # USB, LSB, USB-Data, LSB-Data, CW, AM, FM
-trxctrl band 20m                # Band mit letzter Einstellung
-trxctrl cmdline                 # resultierende rigctld-Befehlszeile
+trxctrl band 20m                # band with its last setting
+trxctrl cmdline                 # resulting rigctld command line
 trxctrl profile list|show|add|set|use|duplicate|rename|delete
-trxctrl -p Dummy run            # anderes Profil verwenden
-trxctrl --config ./test.ini …   # andere Konfigurationsdatei
+trxctrl -p Dummy run            # use another profile
+trxctrl --config ./test.ini …   # use another configuration file
 ```
 
-Diagnose: `TRXCTRL_LOG=debug trxctrl run`. Die Ausgabe von rigctld landet in
+Diagnostics: `TRXCTRL_LOG=debug trxctrl run`. The output of `rigctld` goes to
 `~/.local/share/TrxCtrl/logs/rigctld-profile-<id>.log`.
 
-## Aufbau
+## Translations
+
+English and German are built in. To add a language, copy
+[`crates/trxctrl-core/locales/en.ftl`](crates/trxctrl-core/locales/en.ftl) to
+`~/.config/TrxCtrl/locales/<code>.ftl` (e.g. `fr.ftl`), translate the texts and restart
+TrxCtrl – the language appears in the settings. Missing texts fall back to English.
+Pull requests with new languages are welcome.
+
+## Project layout
 
 ```
-crates/trxctrl-core/   Kern, von GUI und TUI gemeinsam genutzt
-  config.rs            Settings.ini mit Profilen
-  bands.rs             Bandplan und Bandspeicher
-  serial.rs            Geräteerkennung serielle Ports (Linux: sysfs + udev-Links)
-  hamlib.rs            rigctld finden, Version, Modellliste
-  daemon.rs            rigctld-Prozess, Befehlszeile
-  rig/                 TCP-Protokoll, Verbindung, Abfrage-Task
-  station.rs           Profil-Station: Start/Stop, Status, Befehle
-src/main.rs            Kommandozeilenprogramm
+crates/trxctrl-core/   core shared by GUI and TUI
+  config.rs            Settings.ini with profiles
+  bands.rs             band plans and band memory
+  serial.rs            serial port discovery (Linux: sysfs + udev links)
+  hamlib.rs            locate rigctld, version, model list
+  daemon.rs            rigctld process and command line
+  rig/                 rigctld protocol, connection, polling task
+  station.rs           per-profile station: start/stop, status, commands
+  locales/             language files
+crates/trxctrl-gui/    graphical user interface (egui/eframe)
+src/main.rs            entry point: GUI or command line
 ```
+
+Screenshots for development: `cargo run --features dev-screenshot` with
+`TRXCTRL_SCREENSHOT=out.png` (optionally `TRXCTRL_SCREENSHOT_SETTINGS=rigctld|bands|…`).
+
+## License
+
+TrxCtrl is free software, licensed under the
+[GNU General Public License v3.0 or later](LICENSE).
+
+73 de HB9HBO

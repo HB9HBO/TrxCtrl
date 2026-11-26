@@ -109,11 +109,27 @@ impl SerialPortInfo {
         if let Some(h) = self.hint {
             parts.push(h.text().to_string());
         }
-        if parts.is_empty() {
-            self.name.clone()
-        } else {
-            format!("{}  {}", self.name, parts.join(" · "))
+        if parts.is_empty() { self.name.clone() } else { format!("{}  {}", self.name, parts.join(" · ")) }
+    }
+}
+
+impl SerialPortInfo {
+    /// Compact description for a selection field, e.g.
+    /// `ttyUSB2 · CP2105 Dual USB to UART Bridge Controller · Yaesu Enhanced port (CAT)`.
+    pub fn short_description(&self) -> String {
+        let mut parts = vec![self.name.clone()];
+        if let Some(p) = self.usb.as_ref().and_then(|u| u.product.clone()) {
+            parts.push(p);
         }
+        match self.hint {
+            Some(h) => parts.push(h.text().to_string()),
+            None => {
+                if let Some(sn) = self.usb.as_ref().and_then(|u| u.serial.clone()) {
+                    parts.push(format!("SN {sn}"));
+                }
+            }
+        }
+        parts.join(" · ")
     }
 }
 

@@ -1,0 +1,163 @@
+# TrxCtrl – Deutsch
+language-name = Deutsch
+
+# Buttons
+button-save = Speichern
+button-cancel = Abbrechen
+button-quit = Beenden
+button-delete = Löschen
+
+# Hauptfenster
+profile = Profil
+log = Log
+rigctld-on = rigctld ein
+rigctld-off = rigctld aus
+freq-hint = Mausrad über einer Ziffer ändert genau diese Stelle. Klick = Frequenz eingeben. ↑/↓ = Standardschritt.
+freq-input = Frequenz:
+freq-input-hint = z. B. 14.074, 7074k, 14074000 · Enter = setzen, Esc = abbrechen
+freq-invalid = Ungültige Frequenz
+mode-more = weitere…
+bands-locked = Bandwechsel ist während des Sendens oder ohne Verbindung nicht möglich
+meters-unsupported = Das Gerät liefert ALC/SWR nicht über Hamlib
+power = Leistung
+tune = TUNE
+ptt-hint = Senden ein/aus · Esc schaltet zurück auf Empfang
+mute = Stumm
+audio = Audio
+audio-in = Eingang
+audio-out = Ausgang
+audio-phase3 = (Audio-Pegelsteuerung folgt in Phase 3)
+
+# Status
+status-stopped = rigctld gestoppt
+status-starting = rigctld startet …
+status-connecting = verbinde …
+status-running = läuft
+status-no-rig = Transceiver antwortet nicht
+status-stopping = rigctld wird gestoppt …
+status-error = Fehler: { $error }
+status-external = externer rigctld
+
+# Dialoge
+exit-title = TrxCtrl beenden
+exit-question = rigctld wurde von TrxCtrl gestartet. Was soll damit passieren?
+exit-stop = rigctld beenden
+exit-keep = rigctld weiterlaufen lassen
+switch-title = Profil wechseln
+switch-question = rigctld des Profils „{ $old }“ läuft. Stoppen und rigctld von „{ $new }“ starten?
+switch-restart = Stoppen und neu starten
+switch-keep = Nur wechseln, weiterlaufen lassen
+restart-title = Einstellungen geändert
+restart-question = Die rigctld-Einstellungen wurden geändert. rigctld jetzt neu starten, damit sie wirksam werden?
+restart-now = Jetzt neu starten
+restart-later = Später
+
+# Settings
+settings-title = Einstellungen
+settings-first-run = Willkommen bei TrxCtrl – Ersteinrichtung
+settings-first-run-hint = Bitte die Einstellungen prüfen und speichern. Sie können später jederzeit geändert werden.
+settings-file = Konfigurationsdatei
+tab-general = Allgemein
+tab-rigctld = rigctld
+tab-audio = Audio
+tab-tune = Tune
+tab-bands = Bänder
+
+profile-new = Neu
+profile-duplicate = Duplizieren
+profile-rename = Umbenennen
+profile-delete = Löschen
+profile-name = Name:
+profile-copy-of = Kopie von { $name }
+profile-delete-confirm = Profil „{ $name }“ wirklich löschen?
+
+callsign = Rufzeichen
+language = Sprache
+ui-scale = Skalierung
+ui-scale-hint = auch Ctrl + / Ctrl − / Ctrl 0 im Hauptfenster
+on-exit = Beim Beenden
+on-exit-ask = Nachfragen
+on-exit-stop = rigctld beenden
+on-exit-keep = rigctld weiterlaufen lassen
+
+rigctld-path = rigctld-Programm
+rigctld-path-auto = leer = automatisch suchen
+rigctld-not-found = rigctld nicht gefunden – Hamlib installieren oder Pfad eintragen
+rig-model = Transceiver-Modell
+model-search = Suchen, z. B. „yaesu ftdx“
+rig-device = Serieller Port
+port-none = – keiner –
+port-not-connected = nicht verbunden
+ports-none-found = Keine seriellen Ports gefunden
+ports-refresh = Liste aktualisieren
+rig-default = Standard des Modells
+baud-rate = Baudrate
+serial-format = Serielles Format
+data-bits = Datenbits
+stop-bits = Stoppbits
+parity = Parität
+parity-none = Keine
+parity-even = Gerade
+parity-odd = Ungerade
+handshake = Handshake
+handshake-none = Kein
+handshake-hardware = Hardware (RTS/CTS)
+handshake-software = Software (XON/XOFF)
+ptt-type = PTT
+ptt-rig = CAT (über das Gerät)
+ptt-none = keine
+ptt-device = PTT-Port
+listen = Adresse
+listen-hint = rigctld wird mit dieser Adresse und diesem Port gestartet (-T/-t); TrxCtrl und andere Programme (WSJT-X, …) verbinden sich dorthin. Läuft dort bereits ein rigctld, verbindet sich TrxCtrl nur.
+local-only = nur lokal
+local-only-hint = Ein: rigctld nimmt nur Verbindungen von diesem Computer an (127.0.0.1). Aus: aus dem Netzwerk erreichbar (0.0.0.0), ab dem nächsten Start von rigctld.
+port = Port
+poll-interval = Abfrageintervall
+extra-conf = Zusätzliche Parameter (-C)
+extra-args = Zusätzliche Argumente
+verbosity = Log-Stufe (-v)
+autostart = Autostart
+autostart-hint = rigctld beim Start von TrxCtrl starten
+command-line = Resultierende Befehlszeile
+test-connection = Verbindung testen
+test-running = teste …
+test-ok = Verbindung OK – Frequenz { $freq } Hz
+test-failed = Test fehlgeschlagen: { $error }
+test-stop-first = Hinweis: rigctld dieses Profils läuft und belegt den seriellen Port. Vor dem Test stoppen.
+
+audio-step = Feinschritt der Pegelregler
+
+tune-method = Methode
+tune-method-tone = Audioton (Ton auf dem Ausgangsgerät + PTT)
+tune-method-tuner = Interner Antennentuner des Geräts
+tune-power = Tune-Leistung
+tune-timeout = Timeout
+tune-tone-freq = Tonfrequenz
+tune-tone-level = Tonpegel
+tune-swr-abort = Abbruch über SWR
+tune-swr-abort-hint = 0 = aus
+tune-restore = Leistung danach wiederherstellen
+tune-phase3 = Die Tune-Funktion selbst folgt in Phase 3.
+
+band-active = Aktiv
+band-name = Name
+band-lower = Untergrenze
+band-upper = Obergrenze
+band-start = Startfrequenz
+band-mode = Startmode
+band-last = Letzte Einstellung
+band-reset = Letzte Einstellung zurücksetzen
+band-add = Band hinzufügen
+band-defaults = Alle auf Standard zurücksetzen
+iaru-region = IARU Region { $n }
+iaru-region-1 = Europa, Afrika, Naher Osten
+iaru-region-2 = Amerika
+iaru-region-3 = Asien, Pazifik
+band-new-name = Name, z. B. 2m
+band-remove = Entfernen
+band-sort = Nach Frequenz sortieren
+
+issue-callsign = Ungültiges Rufzeichen „{ $callsign }“
+issue-port = Profile „{ $a }“ und „{ $b }“ verwenden denselben Port { $port } (nur ein Problem, wenn beide gleichzeitig laufen)
+issue-timeout = Profil „{ $profile }“: Tune-Timeout muss 1–{ $max } s sein
+out-of-band = Außerhalb der Amateurfunkbänder (Bandgrenzen aus den Band-Einstellungen)

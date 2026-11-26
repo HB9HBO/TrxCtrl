@@ -1,0 +1,87 @@
+# TrxCtrl
+
+Steuerpult für `rigctld` (Hamlib) und die Audiopegel eines Transceivers. [English README](README.md)
+Spezifikation: [SPEZIFIKATION.md](SPEZIFIKATION.md)
+
+**Stand: Phase 2 (erster Entwurf der GUI)** – Kern (Konfiguration mit Profilen,
+Geräteerkennung, rigctld-Verwaltung, Rig-Steuerung), grafische Oberfläche (egui) mit
+Settings-Dialog und Ersteinrichtung, Deutsch/Englisch, Kommandozeilenbefehle zum Testen.
+
+## Voraussetzungen
+
+- Rust (stable, ≥ 1.85)
+- Hamlib mit `rigctld` im `PATH` (oder Pfad im Profil setzen)
+- Linux: Benutzer in der Gruppe `dialout` für den Zugriff auf serielle Ports
+
+## Bauen und testen
+
+```sh
+cargo build --release
+cargo test --workspace        # Integrationstests nutzen rigctld -m 1 (Dummy), falls installiert
+```
+
+## Ersteinrichtung (Beispiel Yaesu FTDX-10)
+
+```sh
+trxctrl ports                                  # serielle Ports mit USB-ID, Seriennummer, Hinweis
+trxctrl models yaesu ftdx                      # Hamlib-Modellnummer suchen → 1042
+trxctrl profile add FTDX-10 --model 1042 --device ttyUSB2 --baud 38400
+trxctrl config set --callsign HB9XYZ --on-exit ask
+```
+
+`--device ttyUSB2` wird automatisch durch den stabilen Pfad
+(`/dev/serial/by-id/…` bzw. `/dev/serial/by-path/…`) ersetzt.
+
+## GUI starten
+
+```sh
+cargo run --release              # ohne Befehl startet die GUI
+cargo run --release -- -p Dummy  # mit einem bestimmten Profil
+```
+
+Beim ersten Start (keine `Settings.ini`) öffnet sich die Ersteinrichtung.
+Frequenz: Mausrad über einer Ziffer ändert genau diese Stelle, Klick = Direkteingabe,
+↑/↓ = Standardschritt. Esc schaltet sofort auf Empfang. Ctrl+, öffnet die Einstellungen.
+
+Weitere Sprachen: Datei `<code>.ftl` (Vorlage `crates/trxctrl-core/locales/en.ftl`) nach
+`~/.config/TrxCtrl/locales/` legen – sie erscheint dann in der Sprachauswahl.
+
+## Kommandozeile
+
+```sh
+trxctrl run                     # rigctld starten (oder an laufenden anhängen), Live-Anzeige, Ctrl+C beendet
+trxctrl status                  # einmalige Abfrage
+trxctrl freq 14.074             # Frequenz: 14074000, 14.074, 7074k, 14.074.000
+trxctrl mode usb-data           # USB, LSB, USB-Data, LSB-Data, CW, AM, FM
+trxctrl band 20m                # Band mit letzter Einstellung
+trxctrl cmdline                 # resultierende rigctld-Befehlszeile
+trxctrl profile list|show|add|set|use|duplicate|rename|delete
+trxctrl -p Dummy run            # anderes Profil verwenden
+trxctrl --config ./test.ini …   # andere Konfigurationsdatei
+```
+
+Diagnose: `TRXCTRL_LOG=debug trxctrl run`. Die Ausgabe von rigctld landet in
+`~/.local/share/TrxCtrl/logs/rigctld-profile-<id>.log` (in der GUI: Schaltfläche „Log“).
+
+Bildschirmfoto des Fensters (Entwicklung): `cargo run --features dev-screenshot` mit
+`TRXCTRL_SCREENSHOT=bild.png` (optional `TRXCTRL_SCREENSHOT_SETTINGS=rigctld|bands|…`).
+
+## Aufbau
+
+```
+crates/trxctrl-core/   Kern, von GUI und TUI gemeinsam genutzt
+  config.rs            Settings.ini mit Profilen
+  bands.rs             Bandplan und Bandspeicher
+  serial.rs            Geräteerkennung serielle Ports (Linux: sysfs + udev-Links)
+  hamlib.rs            rigctld finden, Version, Modellliste
+  daemon.rs            rigctld-Prozess, Befehlszeile
+  rig/                 TCP-Protokoll, Verbindung, Abfrage-Task
+  station.rs           Profil-Station: Start/Stop, Status, Befehle
+crates/trxctrl-gui/    grafische Oberfläche (egui)
+  app.rs               Hauptfenster
+  settings.rs          Settings-Dialog, Ersteinrichtung, Profilverwaltung
+  widgets.rs           Frequenzanzeige, Messbalken, LED
+  theme.rs             Farben und Stil (hier anpassen)
+crates/trxctrl-core/locales/   Sprachdateien en/de
+src/main.rs            Start: GUI oder Kommandozeilenbefehle
+```

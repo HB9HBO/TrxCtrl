@@ -55,7 +55,7 @@ pub fn parse_response(lines: &[String], code: i32) -> Response {
     // Echo line: "get_mode:" or "set_freq: 14074000"
     if let Some(first) = iter.peek() {
         if let Some((cmd, _)) = first.split_once(':') {
-            if !cmd.is_empty() && cmd.chars().all(|c| c.is_ascii_lowercase() || c == '_' || c.is_ascii_digit()) {
+            if !cmd.is_empty() && cmd.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                 resp.command = cmd.to_string();
                 iter.next();
             }

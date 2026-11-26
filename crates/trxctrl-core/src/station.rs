@@ -31,11 +31,17 @@ pub enum StationStatus {
     /// rigctld is being started.
     Starting,
     /// rigctld runs, connecting / waiting for the first answer.
-    Connecting { external: bool },
+    Connecting {
+        external: bool,
+    },
     /// Everything works.
-    Running { external: bool },
+    Running {
+        external: bool,
+    },
     /// rigctld runs but the transceiver does not answer.
-    NoRigResponse { external: bool },
+    NoRigResponse {
+        external: bool,
+    },
     Stopping,
     Error(String),
 }
@@ -259,18 +265,16 @@ impl Station {
         let cfg = self.profile.rigctld.clone();
 
         // Spec D-2: attach to a rigctld that is already running.
-        if daemon::probe(&cfg.listen_address, cfg.port, PROBE_TIMEOUT).await {
+        let host = cfg.connect_host();
+        if daemon::probe(&host, cfg.port, PROBE_TIMEOUT).await {
             self.note(format!("rigctld already running on {}:{}, connecting", cfg.listen_address, cfg.port));
             self.external = true;
             self.spawn_controller();
             self.set_status(StationStatus::Connecting { external: true });
             return;
         }
-        if daemon::port_open(&cfg.listen_address, cfg.port, PROBE_TIMEOUT).await {
-            self.fail(format!(
-                "port {} is used by another program that is not rigctld",
-                cfg.port
-            ));
+        if daemon::port_open(&host, cfg.port, PROBE_TIMEOUT).await {
+            self.fail(format!("port {} is used by another program that is not rigctld", cfg.port));
             return;
         }
 
@@ -296,7 +300,7 @@ impl Station {
                 self.fail(format!("rigctld exited ({st}) {detail}").trim().to_string());
                 return;
             }
-            if daemon::port_open(&cfg.listen_address, cfg.port, PROBE_TIMEOUT).await {
+            if daemon::port_open(&host, cfg.port, PROBE_TIMEOUT).await {
                 break;
             }
             if tokio::time::Instant::now() > deadline {
@@ -319,7 +323,7 @@ impl Station {
 
     fn spawn_controller(&mut self) {
         let cfg = ControllerConfig {
-            host: self.profile.rigctld.listen_address.clone(),
+            host: self.profile.rigctld.connect_host(),
             port: self.profile.rigctld.port,
             poll_interval: Duration::from_millis(self.profile.rigctld.poll_interval_ms),
         };

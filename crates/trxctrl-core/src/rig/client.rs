@@ -23,17 +23,11 @@ pub struct RigConnection {
 
 impl RigConnection {
     pub async fn connect(host: &str, port: u16, timeout: Duration) -> Result<RigConnection, RigError> {
-        let stream = tokio::time::timeout(timeout, TcpStream::connect((host, port)))
-            .await
-            .map_err(|_| RigError::Timeout)??;
+        let stream =
+            tokio::time::timeout(timeout, TcpStream::connect((host, port))).await.map_err(|_| RigError::Timeout)??;
         stream.set_nodelay(true)?;
         let (r, w) = stream.into_split();
-        Ok(RigConnection {
-            reader: BufReader::new(r),
-            writer: w,
-            timeout: DEFAULT_COMMAND_TIMEOUT,
-            broken: false,
-        })
+        Ok(RigConnection { reader: BufReader::new(r), writer: w, timeout: DEFAULT_COMMAND_TIMEOUT, broken: false })
     }
 
     pub fn set_timeout(&mut self, timeout: Duration) {
@@ -130,6 +124,13 @@ impl RigConnection {
 
     pub async fn set_level(&mut self, name: &str, value: f64) -> Result<(), RigError> {
         self.command(&format!("L {name} {value}")).await.map(drop)
+    }
+
+    /// Convert a power setting 0.0–1.0 to milliwatts for frequency and mode.
+    pub async fn power_to_mw(&mut self, power: f64, freq: u64, mode: &Mode) -> Result<f64, RigError> {
+        let r = self.command(&format!("\\power2mW {power} {freq} {}", mode.hamlib())).await?;
+        let v = r.value("Power mW").or(r.first()).ok_or_else(|| missing("power"))?;
+        v.parse().map_err(|_| RigError::Protocol(format!("power '{v}'")))
     }
 
     /// Names of the levels that can be read (`l ?`).

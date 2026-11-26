@@ -54,6 +54,9 @@ pub struct RigState {
     pub ptt: bool,
     /// Power setting 0.0–1.0 (Hamlib `RFPOWER`).
     pub rf_power: Option<f64>,
+    /// Maximum output power in watts for the current band and mode
+    /// (Hamlib `power2mW 1.0`), used to show the power setting in watts.
+    pub max_power_w: Option<f64>,
     /// S-meter in dB relative to S9 (Hamlib `STRENGTH`).
     pub strength: Option<f64>,
     /// ALC 0.0–1.0, only while transmitting.
@@ -187,6 +190,7 @@ async fn session(
     let mut tick = tokio::time::interval(cfg.poll_interval);
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut cycle: u64 = 0;
+    let mut power_key: Option<(u64, Mode)> = None;
     loop {
         let result = tokio::select! {
             biased;
@@ -196,7 +200,7 @@ async fn session(
             },
             _ = tick.tick() => {
                 cycle += 1;
-                poll(conn, state, &caps, cycle).await
+                poll(conn, state, &caps, cycle, &mut power_key).await
             }
         };
         if let Err(e) = result {
@@ -302,6 +306,7 @@ async fn poll(
     state: &watch::Sender<RigState>,
     caps: &Capabilities,
     cycle: u64,
+    power_key: &mut Option<(u64, Mode)>,
 ) -> Result<(), RigError> {
     let freq = match conn.get_freq().await {
         Ok(f) => f,
@@ -336,6 +341,18 @@ async fn poll(
         }
     }
 
+    // Maximum power depends on band and mode; recompute when they change.
+    let mut max_power = None;
+    if let Some((m, _)) = &mode {
+        let key = (freq / 1_000_000, m.clone());
+        if caps.can_read("RFPOWER") && power_key.as_ref() != Some(&key) {
+            if let Some(mw) = soft(conn.power_to_mw(1.0, freq, m).await)? {
+                max_power = Some(mw / 1000.0);
+            }
+            *power_key = Some(key);
+        }
+    }
+
     let (mut alc, mut swr, mut watts, mut meter) = (None, None, None, None);
     if ptt {
         if let Some(n) = level("ALC") {
@@ -366,6 +383,9 @@ async fn poll(
         }
         if vfo.is_some() {
             s.vfo = vfo;
+        }
+        if max_power.is_some() {
+            s.max_power_w = max_power.filter(|w| *w > 0.0);
         }
         s.strength = if ptt { None } else { strength.or(s.strength) };
         s.alc = alc;

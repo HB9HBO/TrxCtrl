@@ -27,10 +27,8 @@ pub fn find_rigctld(configured: &str) -> Option<PathBuf> {
 }
 
 fn run(path: &Path, arg: &str) -> Result<String, HamlibError> {
-    let out = Command::new(path)
-        .arg(arg)
-        .output()
-        .map_err(|source| HamlibError::Exec { path: path.to_owned(), source })?;
+    let out =
+        Command::new(path).arg(arg).output().map_err(|source| HamlibError::Exec { path: path.to_owned(), source })?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
@@ -56,8 +54,7 @@ impl RigModel {
         if f.is_empty() {
             return true;
         }
-        let hay = format!("{} {} {} {}", self.id, self.manufacturer, self.model, self.macro_name)
-            .to_ascii_lowercase();
+        let hay = format!("{} {} {} {}", self.id, self.manufacturer, self.model, self.macro_name).to_ascii_lowercase();
         f.split_whitespace().all(|w| hay.contains(w))
     }
 }

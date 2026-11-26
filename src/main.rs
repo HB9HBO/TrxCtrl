@@ -1,16 +1,16 @@
 //! TrxCtrl – control panel for rigctld and transceiver audio.
 //!
-//! Phase 1: command line interface on top of `trxctrl-core`.
-//! GUI (egui) and TUI (ratatui) follow in later phases.
+//! Without a subcommand the GUI starts (spec S-2). The subcommands are a
+//! command line interface on top of `trxctrl-core`. The TUI follows later.
 
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Parser, Subcommand};
 
-use trxctrl_core::config::{Handshake, Language, OnExit, Parity, PttType, Settings};
+use trxctrl_core::config::{Handshake, OnExit, Parity, PttType, Settings};
 use trxctrl_core::freq::{format_freq, parse_freq};
 use trxctrl_core::rig::RigConnection;
 use trxctrl_core::station::Indicator;
@@ -25,6 +25,12 @@ struct Cli {
     /// Profile to use (name or id); default: last active profile
     #[arg(long, short, global = true, value_name = "NAME")]
     profile: Option<String>,
+    /// Force the graphical interface
+    #[arg(long, conflicts_with = "tui")]
+    gui: bool,
+    /// Force the terminal interface
+    #[arg(long)]
+    tui: bool,
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -160,9 +166,7 @@ struct RigOpts {
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("TRXCTRL_LOG").unwrap_or_else(|_| "warn".into()),
-        )
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TRXCTRL_LOG").unwrap_or_else(|_| "warn".into()))
         .with_writer(std::io::stderr)
         .init();
 
@@ -174,17 +178,13 @@ fn main() -> Result<()> {
 
     match cli.cmd {
         None => {
-            println!("TrxCtrl {} – phase 1 (command line).", env!("CARGO_PKG_VERSION"));
-            println!("The graphical interface follows in phase 2. See `trxctrl --help`.");
-            if Settings::load(&path)?.is_none() {
-                println!("\nNo configuration yet ({}). First setup, e.g. for a Yaesu FTDX-10:", path.display());
-                println!("  trxctrl ports");
-                println!("  trxctrl models yaesu");
-                println!("  trxctrl profile add FTDX-10 --model 1042 --device ttyUSB2 --baud 38400");
-                println!("  trxctrl config set --callsign <CALL>");
-                println!("  trxctrl run");
+            if cli.tui || (!cli.gui && !display_available()) {
+                println!("TrxCtrl {}: no graphical display available.", env!("CARGO_PKG_VERSION"));
+                println!("The terminal interface follows in a later phase. See `trxctrl --help`.");
+                return Ok(());
             }
-            Ok(())
+            let settings = Settings::load(&path)?;
+            trxctrl_gui::run(path, settings, cli.profile).map_err(|e| anyhow!("GUI: {e}"))
         }
         Some(Cmd::Ports) => cmd_ports(&path),
         Some(Cmd::Models { filter }) => cmd_models(&path, &filter.join(" ")),
@@ -218,6 +218,15 @@ fn main() -> Result<()> {
             }))
         }
         Some(Cmd::Band { name }) => runtime()?.block_on(cmd_band(&path, cli.profile.as_deref(), &name)),
+    }
+}
+
+/// Spec S-2: on Linux a display needs DISPLAY or WAYLAND_DISPLAY.
+fn display_available() -> bool {
+    if cfg!(target_os = "linux") {
+        ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()))
+    } else {
+        true
     }
 }
 
@@ -319,7 +328,13 @@ fn cmd_config(path: &std::path::Path, cmd: ConfigCmd) -> Result<()> {
                 s.general.callsign = c.trim().to_ascii_uppercase();
             }
             if let Some(l) = language {
-                s.general.language = Language::from_ini(&l).ok_or_else(|| anyhow!("language: en | de"))?;
+                let langs = trxctrl_core::i18n::I18n::available();
+                let l = l.trim().to_ascii_lowercase();
+                if !langs.iter().any(|x| x.code == l) {
+                    let codes: Vec<_> = langs.iter().map(|x| x.code.as_str()).collect();
+                    bail!("language: {}", codes.join(" | "));
+                }
+                s.general.language = l;
             }
             if let Some(o) = on_exit {
                 s.general.on_exit = OnExit::from_ini(&o).ok_or_else(|| anyhow!("on-exit: stop | keep | ask"))?;
@@ -548,14 +563,12 @@ fn confirm(question: &str) -> Result<bool> {
 async fn connect(path: &std::path::Path, profile: Option<&str>) -> Result<RigConnection> {
     let s = load_required(path)?;
     let p = select_profile(&s, profile)?;
-    RigConnection::connect(&p.rigctld.listen_address, p.rigctld.port, Duration::from_secs(2))
-        .await
-        .with_context(|| {
-            format!(
-                "rigctld of profile '{}' is not running on {}:{} (start it with `trxctrl run`)",
-                p.name, p.rigctld.listen_address, p.rigctld.port
-            )
-        })
+    RigConnection::connect(&p.rigctld.connect_host(), p.rigctld.port, Duration::from_secs(2)).await.with_context(|| {
+        format!(
+            "rigctld of profile '{}' is not running on {}:{} (start it with `trxctrl run`)",
+            p.name, p.rigctld.listen_address, p.rigctld.port
+        )
+    })
 }
 
 async fn oneshot<F, Fut>(path: &std::path::Path, profile: Option<&str>, f: F) -> Result<()>
@@ -598,11 +611,8 @@ async fn cmd_band(path: &std::path::Path, profile: Option<&str>, name: &str) -> 
         bands::remember(&mut s.profile_mut(pid).unwrap().bands, f, &m);
     }
     let p = s.profile(pid).unwrap();
-    let band = p
-        .bands
-        .iter()
-        .find(|b| b.name.eq_ignore_ascii_case(name))
-        .ok_or_else(|| anyhow!("unknown band '{name}'"))?;
+    let band =
+        p.bands.iter().find(|b| b.name.eq_ignore_ascii_case(name)).ok_or_else(|| anyhow!("unknown band '{name}'"))?;
     let (f, m) = band.recall();
     c.set_freq(f).await?;
     c.set_mode(&m).await?;
@@ -715,7 +725,12 @@ async fn cmd_run(path: PathBuf, profile_name: Option<String>) -> Result<()> {
     Ok(())
 }
 
-fn status_line(st: &StationStatus, r: &trxctrl_core::RigState, bands_list: &[trxctrl_core::Band], color: bool) -> String {
+fn status_line(
+    st: &StationStatus,
+    r: &trxctrl_core::RigState,
+    bands_list: &[trxctrl_core::Band],
+    color: bool,
+) -> String {
     let dot = match (st.indicator(), color) {
         (Indicator::Green, true) => "\x1b[32m●\x1b[0m",
         (Indicator::Yellow, true) => "\x1b[33m●\x1b[0m",
@@ -733,10 +748,7 @@ fn status_line(st: &StationStatus, r: &trxctrl_core::RigState, bands_list: &[trx
         .and_then(|f| bands::band_index_for(bands_list, f))
         .map(|i| bands_list[i].name.clone())
         .unwrap_or_else(|| "--".into());
-    let mut line = format!(
-        "{dot} {freq:>12}  {mode:<8} {band:<5} {:<5}",
-        r.vfo.as_deref().unwrap_or("-")
-    );
+    let mut line = format!("{dot} {freq:>12}  {mode:<8} {band:<5} {:<5}", r.vfo.as_deref().unwrap_or("-"));
     if r.ptt {
         line.push_str(if color { "  \x1b[41;97m TX \x1b[0m" } else { "  TX" });
         if let Some(w) = r.power_watts {

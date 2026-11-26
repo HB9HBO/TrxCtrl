@@ -59,11 +59,6 @@ macro_rules! ini_enum {
 }
 
 ini_enum!(
-    /// User interface language.
-    Language default En { En => "en", De => "de" }
-);
-
-ini_enum!(
     /// What happens with a rigctld started by TrxCtrl when TrxCtrl exits.
     OnExit default Ask { Stop => "stop", Keep => "keep", Ask => "ask" }
 );
@@ -116,7 +111,8 @@ impl Handshake {
 #[derive(Debug, Clone, PartialEq)]
 pub struct General {
     pub callsign: String,
-    pub language: Language,
+    /// Language code, e.g. `en`, `de` (see [`crate::i18n`]).
+    pub language: String,
     pub on_exit: OnExit,
     pub active_profile: u32,
 }
@@ -125,7 +121,7 @@ impl Default for General {
     fn default() -> Self {
         General {
             callsign: String::new(),
-            language: Language::En,
+            language: crate::i18n::DEFAULT_LANGUAGE.to_string(),
             on_exit: OnExit::Ask,
             active_profile: 1,
         }
@@ -163,6 +159,28 @@ pub struct RigctldConfig {
     pub verbosity: u8,
 }
 
+/// Listen address for "local only" (spec R-6).
+pub const LISTEN_LOCAL: &str = "127.0.0.1";
+/// Listen address that makes rigctld reachable from other computers.
+pub const LISTEN_ALL: &str = "0.0.0.0";
+
+impl RigctldConfig {
+    /// rigctld only accepts connections from this computer.
+    pub fn is_local_only(&self) -> bool {
+        matches!(self.listen_address.trim(), "127.0.0.1" | "localhost" | "::1")
+    }
+
+    /// Address TrxCtrl connects to. A wildcard listen address
+    /// (`0.0.0.0`, `::`, empty) is reached via the loopback interface.
+    pub fn connect_host(&self) -> String {
+        match self.listen_address.trim() {
+            "" | "0.0.0.0" => LISTEN_LOCAL.to_string(),
+            "::" => "::1".to_string(),
+            other => other.to_string(),
+        }
+    }
+}
+
 impl Default for RigctldConfig {
     fn default() -> Self {
         RigctldConfig {
@@ -176,7 +194,7 @@ impl Default for RigctldConfig {
             handshake: None,
             ptt_type: PttType::Rig,
             ptt_device: String::new(),
-            listen_address: "127.0.0.1".into(),
+            listen_address: LISTEN_LOCAL.into(),
             port: 4532,
             poll_interval_ms: 250,
             extra_conf: String::new(),
@@ -232,6 +250,8 @@ impl Default for TuneConfig {
 }
 
 pub const TUNE_TIMEOUT_MAX: u32 = 60;
+pub const UI_SCALE_MIN: f32 = 0.5;
+pub const UI_SCALE_MAX: f32 = 3.0;
 
 /// A device profile (spec PR-1).
 #[derive(Debug, Clone, PartialEq)]
@@ -265,11 +285,13 @@ pub struct UiConfig {
     /// Frequency step in Hz if the mouse wheel is not over a digit.
     pub freq_step_default: u64,
     pub window_geometry: String,
+    /// Scaling of the whole user interface (1.0 = 100 %).
+    pub scale: f32,
 }
 
 impl Default for UiConfig {
     fn default() -> Self {
-        UiConfig { freq_step_default: 100, window_geometry: String::new() }
+        UiConfig { freq_step_default: 100, window_geometry: String::new(), scale: 1.0 }
     }
 }
 
@@ -325,9 +347,16 @@ pub enum ConfigIssue {
     EmptyProfileName(u32),
     DuplicateProfileName(String),
     /// Two profiles use the same rigctld address and port.
-    DuplicatePort { port: u16, a: String, b: String },
+    DuplicatePort {
+        port: u16,
+        a: String,
+        b: String,
+    },
     TuneTimeout(String),
-    Band { profile: String, issue: BandIssue },
+    Band {
+        profile: String,
+        issue: BandIssue,
+    },
 }
 
 impl fmt::Display for ConfigIssue {
@@ -369,8 +398,8 @@ impl Settings {
         if !path.exists() {
             return Ok(None);
         }
-        let ini = Ini::load_from_file(path)
-            .map_err(|e| ConfigError::Read { path: path.to_owned(), msg: e.to_string() })?;
+        let ini =
+            Ini::load_from_file(path).map_err(|e| ConfigError::Read { path: path.to_owned(), msg: e.to_string() })?;
         Ok(Some(Settings::from_ini(ini)))
     }
 
@@ -431,11 +460,7 @@ impl Settings {
     }
 
     fn check_name_free(&self, name: &str, except: Option<u32>) -> Result<(), ConfigError> {
-        if self
-            .profiles
-            .iter()
-            .any(|p| Some(p.id) != except && p.name.eq_ignore_ascii_case(name.trim()))
-        {
+        if self.profiles.iter().any(|p| Some(p.id) != except && p.name.eq_ignore_ascii_case(name.trim())) {
             return Err(ConfigError::DuplicateName(name.trim().to_string()));
         }
         Ok(())
@@ -495,14 +520,11 @@ impl Settings {
             } else if self.profiles[..i].iter().any(|o| o.name.eq_ignore_ascii_case(&p.name)) {
                 issues.push(ConfigIssue::DuplicateProfileName(p.name.clone()));
             }
-            if let Some(o) = self.profiles[..i].iter().find(|o| {
-                o.rigctld.port == p.rigctld.port && o.rigctld.listen_address == p.rigctld.listen_address
-            }) {
-                issues.push(ConfigIssue::DuplicatePort {
-                    port: p.rigctld.port,
-                    a: o.name.clone(),
-                    b: p.name.clone(),
-                });
+            if let Some(o) = self.profiles[..i]
+                .iter()
+                .find(|o| o.rigctld.port == p.rigctld.port && o.rigctld.listen_address == p.rigctld.listen_address)
+            {
+                issues.push(ConfigIssue::DuplicatePort { port: p.rigctld.port, a: o.name.clone(), b: p.name.clone() });
             }
             if p.tune.timeout_s == 0 || p.tune.timeout_s > TUNE_TIMEOUT_MAX {
                 issues.push(ConfigIssue::TuneTimeout(p.name.clone()));
@@ -522,7 +544,7 @@ impl Settings {
         let g = Sec(ini.section(Some("General")));
         let general = General {
             callsign: g.string("Callsign", "").to_ascii_uppercase(),
-            language: g.enumeration("Language", Language::from_ini, d.language),
+            language: g.string("Language", &d.language).to_ascii_lowercase(),
             on_exit: g.enumeration("OnExit", OnExit::from_ini, d.on_exit),
             active_profile: g.parse("ActiveProfile", d.active_profile),
         };
@@ -545,6 +567,7 @@ impl Settings {
         let ui = UiConfig {
             freq_step_default: u.parse("FreqStepDefault", du.freq_step_default),
             window_geometry: u.string("WindowGeometry", ""),
+            scale: u.parse("Scale", du.scale).clamp(UI_SCALE_MIN, UI_SCALE_MAX),
         };
 
         Settings { general, profiles, ui, raw: ini }
@@ -558,7 +581,7 @@ impl Settings {
         let g = &self.general;
         ini.with_section(Some("General"))
             .set("Callsign", g.callsign.as_str())
-            .set("Language", g.language.as_ini())
+            .set("Language", g.language.as_str())
             .set("OnExit", g.on_exit.as_ini())
             .set("ActiveProfile", self.active_profile().id.to_string());
 
@@ -568,7 +591,8 @@ impl Settings {
 
         ini.with_section(Some("Ui"))
             .set("FreqStepDefault", self.ui.freq_step_default.to_string())
-            .set("WindowGeometry", self.ui.window_geometry.as_str());
+            .set("WindowGeometry", self.ui.window_geometry.as_str())
+            .set("Scale", format!("{:.2}", self.ui.scale));
 
         // Preserve unknown content. Skipped: sections of deleted profiles and
         // band sections (bands may have been removed or renamed on purpose).
@@ -660,9 +684,7 @@ fn read_profile(ini: &Ini, id: u32) -> Profile {
 
 fn write_profile(ini: &mut Ini, p: &Profile) {
     let base = format!("Profile.{}", p.id);
-    ini.with_section(Some(base.as_str()))
-        .set("Name", p.name.as_str())
-        .set("AutostartRigctld", p.autostart.to_string());
+    ini.with_section(Some(base.as_str())).set("Name", p.name.as_str()).set("AutostartRigctld", p.autostart.to_string());
 
     let r = &p.rigctld;
     ini.with_section(Some(format!("{base}.Rigctld")))
@@ -757,7 +779,7 @@ mod tests {
     fn sample() -> Settings {
         let mut s = Settings::default();
         s.general.callsign = "HB9XYZ".into();
-        s.general.language = Language::De;
+        s.general.language = "de".into();
         s.general.on_exit = OnExit::Keep;
         s.rename_profile(1, "FTDX-10").unwrap();
         {
@@ -813,7 +835,7 @@ mod tests {
                     [Profile.7]\nName = Test\n[Profile.7.Rigctld]\nModel = 1042 ; FTDX-10\nBaudRate =\n";
         let s = Settings::from_ini(Ini::load_from_str(text).unwrap());
         assert_eq!(s.general.callsign, "HB9XYZ");
-        assert_eq!(s.general.language, Language::De);
+        assert_eq!(s.general.language, "de");
         assert_eq!(s.active_profile().id, 7);
         assert_eq!(s.active_profile().rigctld.model, 1042);
         assert_eq!(s.active_profile().rigctld.baud_rate, None);
@@ -831,6 +853,18 @@ mod tests {
         s.set_active(c).unwrap();
         s.delete_profile(c).unwrap();
         assert_eq!(s.active_profile().id, 1);
+    }
+
+    #[test]
+    fn connect_host() {
+        let mut r = RigctldConfig::default();
+        assert!(r.is_local_only());
+        assert_eq!(r.connect_host(), "127.0.0.1");
+        r.listen_address = LISTEN_ALL.into();
+        assert!(!r.is_local_only());
+        assert_eq!(r.connect_host(), "127.0.0.1");
+        r.listen_address = "192.168.1.10".into();
+        assert_eq!(r.connect_host(), "192.168.1.10");
     }
 
     #[test]

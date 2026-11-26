@@ -30,7 +30,5 @@ pub fn log_dir() -> Option<PathBuf> {
 
 /// Log file that receives stdout/stderr of the rigctld started for a profile.
 pub fn rigctld_log_file(profile_id: u32) -> PathBuf {
-    log_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join(format!("rigctld-profile-{profile_id}.log"))
+    log_dir().unwrap_or_else(std::env::temp_dir).join(format!("rigctld-profile-{profile_id}.log"))
 }

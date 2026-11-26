@@ -154,7 +154,8 @@ RestorePower = true         ; vorherige Leistung nach Tune wiederherstellen
 ; … 60m, 30m, 17m, 15m, 12m, 10m, 6m analog
 
 [Ui]
-FreqStepDefault = 100       ; Hz, falls Mausrad nicht über einer Ziffer
+FreqStepDefault = 100       ; Hz, Schritt für ↑/↓
+Scale           = 1.25      ; Skalierung der Oberfläche (0.5–3.0)
 WindowGeometry  =           ; zuletzt verwendete Fenstergröße/-position
 ```
 
@@ -189,6 +190,7 @@ Oberhalb der Reiter steht eine Profil-Auswahlliste mit den Buttons **Neu**, **Du
 | C-2 | Sprache | Englisch (Standard), Deutsch; erweiterbar über Sprachdateien |
 | C-3 | Beim Beenden | rigctld beenden / weiterlaufen lassen / nachfragen |
 | C-4 | rigctld automatisch starten | Ja/Nein, pro Profil |
+| C-5 | Skalierung | 50–300 % für die ganze Oberfläche; zusätzlich Ctrl + / Ctrl − / Ctrl 0 im Hauptfenster. Der Wert wird gespeichert, die Fenstergröße beim Start passt sich an. |
 
 ### 5.2 Reiter „rigctld“
 
@@ -199,7 +201,7 @@ Oberhalb der Reiter steht eine Profil-Auswahlliste mit den Buttons **Neu**, **Du
 | R-3 | Serieller Port | Auflistung mit eindeutiger Geräteerkennung nach Kap. 5.6; manuelle Eingabe möglich |
 | R-4 | Baudrate, Datenbits, Stoppbits, Parität, Handshake | Auswahllisten |
 | R-5 | PTT-Typ und PTT-Port | RIG/CAT, DTR, RTS, keine |
-| R-6 | Adresse und TCP-Port | Standard 127.0.0.1:4532 |
+| R-6 | Adresse und TCP-Port | Standard 127.0.0.1:4532. rigctld wird damit gestartet (`-T`/`-t`); TrxCtrl und andere Programme verbinden sich dorthin. Checkbox „nur lokal“ rechts vom Port, Standard ein: ein = 127.0.0.1, aus = 0.0.0.0 (aus dem Netzwerk erreichbar, ab dem nächsten Start von rigctld). TrxCtrl selbst verbindet sich bei 0.0.0.0 über 127.0.0.1. |
 | R-7 | Abfrageintervall | ms |
 | R-8 | Zusätzliche Parameter | `-C`-Konfiguration und freie Argumente |
 | R-9 | Verbosität | für Log-Ausgabe |
@@ -307,8 +309,8 @@ Gestaltung angelehnt an die Frontplatte eines Funkgeräts: dunkler Hintergrund, 
 
 | ID | Element | Verhalten |
 |---|---|---|
-| H-1 | **Frequenzanzeige** | Große Ziffern (z. B. `14.074.000`). Mausrad über einer Ziffer ändert genau diese Stelle (wie die Abstimmung am Gerät). Klick öffnet die direkte Eingabe per Tastatur. |
-| H-2 | **Mode** | Anzeige und Auswahl: USB, LSB, USB-Data (`PKTUSB`), LSB-Data (`PKTLSB`); optional CW, AM, FM. |
+| H-1 | **Frequenzanzeige** | Große Ziffern im Stil einer Siebensegment-Anzeige mit schwach sichtbaren, unbeleuchteten Segmenten (z. B. `14.074.000`). Liegt die Frequenz außerhalb aller Bänder des Profils (Bandgrenzen aus den Band-Einstellungen), werden die Ziffern leicht abgedunkelt. Mausrad über einer Ziffer ändert genau diese Stelle (wie die Abstimmung am Gerät). Klick öffnet die direkte Eingabe per Tastatur. |
+| H-2 | **Mode** | Anzeige im Display; Auswahltasten in einer eigenen Zeile direkt über den Bandtasten: USB, LSB, USB-Data (`PKTUSB`), LSB-Data (`PKTLSB`); optional CW, AM, FM. |
 | H-3 | **Bandtasten** | Eine Taste pro aktivem Band (Kap. 5.5). Ein Klick stellt die letzte Einstellung des Bandes (Frequenz und Mode) wieder her, ohne letzte Einstellung die Startwerte. Die Taste des aktuellen Bandes ist hervorgehoben. Details in Kap. 8.2. |
 | H-3a | **Profilauswahl** | Auswahlliste des aktiven Profils, Verhalten nach PR-5. |
 | H-4 | **VFO A/B** | Anzeige des aktiven VFO, Umschalten. |
@@ -340,6 +342,7 @@ Gestaltung angelehnt an die Frontplatte eines Funkgeräts: dunkler Hintergrund, 
 | BW-3 | Bandwechsel per Taste: zuerst Frequenz und Mode des verlassenen Bandes sichern, dann Frequenz und Mode des Zielbandes setzen. |
 | BW-4 | Gespeichert wird in der Konfigurationsdatei: verzögert (z. B. 5 s nach der letzten Änderung) und beim Beenden, damit die Datei nicht bei jedem Mausrad-Schritt geschrieben wird. |
 | BW-5 | Während Senden (PTT oder Tune) sind die Bandtasten gesperrt. |
+| BW-6 | Einstellungen: Bandname ist fest (nur beim Hinzufügen eingeben); alle Felder einer Spalte gleich breit (Tabelle). „Alle auf Standard zurücksetzen“ mit Auswahl IARU Region 1/2/3. |
 
 ---
 
@@ -433,7 +436,7 @@ Ziel: Die wichtigsten Funktionen ohne grafische Anzeige, z. B. per SSH auf einem
 | Phase | Inhalt |
 |---|---|
 | 1 ✅ | Workspace, Config mit Profilen (Laden/Speichern/Defaults), rigctld starten/stoppen, Status, TCP-Client, Frequenz/Mode lesen und setzen – getestet mit Dummy-Rig und FTDX-10. Zum Testen: Kommandozeilenprogramm `trxctrl` (siehe README). |
-| 2 | GUI-Hauptfenster (Frequenz mit Mausrad, Mode, Leistung, Messanzeigen, Profilauswahl), Settings-Dialog inkl. Ersteinrichtung und Profilverwaltung, i18n en/de |
+| 2 🔄 | GUI-Hauptfenster (Frequenz mit Mausrad, Mode, Leistung, Messanzeigen, Profilauswahl), Settings-Dialog inkl. Ersteinrichtung und Profilverwaltung, i18n en/de |
 | 3 | Audio-Backend Linux (Geräte, Pegel wie pavucontrol), Tune-Funktion mit allen Sicherheitsregeln |
 | 4 | Bandtasten mit letzter Einstellung, Reiter „Bänder“, VFO A/B, PTT-Button, Log-Fenster |
 | 5 | TUI-Frontend, Feinschliff |

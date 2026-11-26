@@ -80,12 +80,7 @@ impl Mode {
     /// Parse user input: accepts Hamlib names and display labels
     /// (`usb-data`, `USB-D`, `DATA-U`, `pktusb`, …).
     pub fn parse_user(s: &str) -> Option<Mode> {
-        let norm: String = s
-            .trim()
-            .to_ascii_uppercase()
-            .chars()
-            .filter(|c| c.is_ascii_alphanumeric())
-            .collect();
+        let norm: String = s.trim().to_ascii_uppercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
         let mode = match norm.as_str() {
             "USB" => Mode::Usb,
             "LSB" => Mode::Lsb,

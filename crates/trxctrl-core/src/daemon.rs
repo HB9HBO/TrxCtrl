@@ -15,6 +15,20 @@ use crate::rig::client::RigConnection;
 
 /// Command line arguments for rigctld (without the program name).
 pub fn build_args(cfg: &RigctldConfig) -> Vec<String> {
+    let mut a = rig_args(cfg);
+    a.push("-T".into());
+    a.push(cfg.listen_address.trim().to_string());
+    a.push("-t".into());
+    a.push(cfg.port.to_string());
+    if cfg.verbosity > 0 {
+        a.push(format!("-{}", "v".repeat(cfg.verbosity.min(5) as usize)));
+    }
+    a.extend(cfg.extra_args.split_whitespace().map(str::to_string));
+    a
+}
+
+/// Arguments describing the rig and its serial port; shared by rigctld and rigctl.
+fn rig_args(cfg: &RigctldConfig) -> Vec<String> {
     let mut a: Vec<String> = Vec::new();
     let mut push = |k: &str, v: String| {
         a.push(k.to_string());
@@ -31,8 +45,6 @@ pub fn build_args(cfg: &RigctldConfig) -> Vec<String> {
     if matches!(cfg.ptt_type, PttType::Dtr | PttType::Rts) && !cfg.ptt_device.trim().is_empty() {
         push("-p", cfg.ptt_device.trim().to_string());
     }
-    push("-T", cfg.listen_address.trim().to_string());
-    push("-t", cfg.port.to_string());
 
     let mut conf: Vec<String> = Vec::new();
     if let Some(v) = cfg.data_bits {
@@ -47,21 +59,54 @@ pub fn build_args(cfg: &RigctldConfig) -> Vec<String> {
     if let Some(v) = cfg.handshake {
         conf.push(format!("serial_handshake={}", v.hamlib()));
     }
-    conf.extend(
-        cfg.extra_conf
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string),
-    );
+    conf.extend(cfg.extra_conf.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string));
     if !conf.is_empty() {
         push("-C", conf.join(","));
     }
-    if cfg.verbosity > 0 {
-        a.push(format!("-{}", "v".repeat(cfg.verbosity.min(5) as usize)));
-    }
-    a.extend(cfg.extra_args.split_whitespace().map(str::to_string));
     a
+}
+
+/// Connection test (spec R-10): read the frequency once with `rigctl`
+/// using the serial settings of the profile. Blocks up to `timeout`.
+/// The serial port must not be in use by a running rigctld.
+pub fn test_connection(cfg: &RigctldConfig, timeout: Duration) -> Result<u64, String> {
+    let rigctld =
+        crate::hamlib::find_rigctld(&cfg.path).ok_or_else(|| crate::hamlib::HamlibError::NotFound.to_string())?;
+    let rigctl = rigctld.with_file_name(format!("rigctl{}", std::env::consts::EXE_SUFFIX));
+    if !rigctl.is_file() {
+        return Err(format!("rigctl not found in {}", rigctld.parent().unwrap_or(Path::new("")).display()));
+    }
+    let mut child = Command::new(&rigctl)
+        .args(rig_args(cfg))
+        .arg("f")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("cannot run {}: {e}", rigctl.display()))?;
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() > deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("no answer from the transceiver (timeout)".into());
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if let Some(hz) = stdout.lines().find_map(|l| l.trim().parse::<f64>().ok()) {
+        if out.status.success() && hz > 0.0 {
+            return Ok(hz.round() as u64);
+        }
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let msg = stderr.lines().chain(stdout.lines()).map(str::trim).rfind(|l| !l.is_empty());
+    Err(msg.unwrap_or("no answer from the transceiver").to_string())
 }
 
 /// Command line for display (spec R-11).
@@ -88,10 +133,7 @@ impl RigctldProcess {
         let log = File::create(log_path)?;
         let log_err = log.try_clone()?;
         let mut cmd = Command::new(exe);
-        cmd.args(build_args(cfg))
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(log))
-            .stderr(Stdio::from(log_err));
+        cmd.args(build_args(cfg)).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log_err));
 
         // Own process group: Ctrl+C in the terminal must not kill rigctld,
         // TrxCtrl decides what happens on exit.
@@ -181,10 +223,7 @@ pub async fn probe(host: &str, port: u16, timeout: Duration) -> bool {
 
 /// Is something accepting TCP connections on `host:port`?
 pub async fn port_open(host: &str, port: u16, timeout: Duration) -> bool {
-    matches!(
-        tokio::time::timeout(timeout, tokio::net::TcpStream::connect((host, port))).await,
-        Ok(Ok(_))
-    )
+    matches!(tokio::time::timeout(timeout, tokio::net::TcpStream::connect((host, port))).await, Ok(Ok(_)))
 }
 
 /// The last `n` non-empty lines of a log file.
@@ -200,8 +239,7 @@ pub fn read_log_tail(path: &Path, n: usize) -> Vec<String> {
     let mut buf = Vec::new();
     let _ = f.read_to_end(&mut buf);
     let text = String::from_utf8_lossy(&buf);
-    let lines: Vec<String> =
-        text.lines().map(str::trim_end).filter(|l| !l.is_empty()).map(str::to_string).collect();
+    let lines: Vec<String> = text.lines().map(str::trim_end).filter(|l| !l.is_empty()).map(str::to_string).collect();
     lines[lines.len().saturating_sub(n)..].to_vec()
 }
 
@@ -237,10 +275,24 @@ mod tests {
         assert_eq!(
             args,
             [
-                "-m", "1042", "-r", "/dev/ttyUSB2", "-s", "38400", "-P", "RTS", "-p", "/dev/ttyUSB3", "-T",
-                "127.0.0.1", "-t", "4532", "-C",
+                "-m",
+                "1042",
+                "-r",
+                "/dev/ttyUSB2",
+                "-s",
+                "38400",
+                "-P",
+                "RTS",
+                "-p",
+                "/dev/ttyUSB3",
+                "-C",
                 "data_bits=8,stop_bits=2,serial_parity=None,serial_handshake=XONXOFF,auto_power_on=1",
-                "-vvv", "--vfo"
+                "-T",
+                "127.0.0.1",
+                "-t",
+                "4532",
+                "-vvv",
+                "--vfo"
             ]
         );
         assert!(command_line_preview("rigctld", &cfg).starts_with("rigctld -m 1042 -r /dev/ttyUSB2"));
@@ -250,6 +302,16 @@ mod tests {
     fn ptt_device_only_for_serial_lines() {
         let cfg = RigctldConfig { ptt_device: "/dev/ttyUSB3".into(), ..RigctldConfig::default() };
         assert!(!build_args(&cfg).contains(&"-p".to_string()));
+    }
+
+    #[test]
+    fn connection_test_with_dummy() {
+        if crate::hamlib::find_rigctld("").is_none() {
+            return;
+        }
+        assert_eq!(test_connection(&RigctldConfig::default(), Duration::from_secs(5)), Ok(145_000_000));
+        let bad = RigctldConfig { model: 1042, rig_device: "/dev/does-not-exist".into(), ..RigctldConfig::default() };
+        assert!(test_connection(&bad, Duration::from_secs(5)).is_err());
     }
 
     #[test]
