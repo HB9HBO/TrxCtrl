@@ -289,25 +289,7 @@ pub fn outline(ui: &Ui, rect: Rect, color: Color32) {
     ui.painter().rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, color), StrokeKind::Outside);
 }
 
-/// S-meter: dB relative to S9 → bar fraction (S0..S9 = 0..0.6, +60 dB = 1.0).
-pub fn s_meter_fraction(db: f64) -> f32 {
-    let f = if db <= 0.0 { (db + 54.0) / 54.0 * 0.6 } else { 0.6 + db / 60.0 * 0.4 };
-    f.clamp(0.0, 1.0) as f32
-}
-
-/// S-meter text, e.g. `S7`, `S9+20`.
-pub fn s_meter_text(db: f64) -> String {
-    if db >= 0.0 {
-        if db < 1.0 { "S9".into() } else { format!("S9+{db:.0}") }
-    } else {
-        format!("S{}", ((54.0 + db) / 6.0).round().clamp(0.0, 9.0) as i32)
-    }
-}
-
-/// SWR 1..5 → bar fraction.
-pub fn swr_fraction(swr: f64) -> f32 {
-    ((swr - 1.0) / 4.0).clamp(0.0, 1.0) as f32
-}
+pub use trxctrl_core::meter::{s_meter_fraction, s_meter_text, swr_fraction};
 
 /// Clickable text in the display (band, mode, VFO). A frame appears
 /// while the mouse is over it.

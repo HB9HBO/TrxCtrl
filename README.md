@@ -40,12 +40,14 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
   preview. Shown automatically on first start.
 - **Scalable user interface** (50–300 %, also Ctrl + / Ctrl − / Ctrl 0).
 - **Languages** English and German; further languages can be added as text files.
+- **Terminal interface (TUI)** – starts automatically when no display is available (e.g. via
+  SSH on a Raspberry Pi), or with `trxctrl --tui`: frequency, mode, band, VFO, meters, power,
+  tune, PTT, audio levels, profile change and settings – all with the keyboard.
 - **Command line** for scripting and testing (`trxctrl status`, `trxctrl freq 14.074`, …).
 
 ### Planned
 
 - Tune with an audio tone (for rigs without internal tuner)
-- Text user interface (TUI) when no display is available
 - Web interface for operation from a browser (tablet, phone, headless shack computer)
 - macOS and Windows support (the code is kept portable from the start)
 
@@ -157,7 +159,24 @@ and port.
 
 ## Command line
 
-Without a command, TrxCtrl starts the GUI (or, later, the TUI if no display is available).
+Without a command, TrxCtrl starts the GUI, or the TUI if no display is available (`--tui` / `--gui`
+force one of them).
+
+### Terminal interface keys
+
+| Key | Function | Key | Function |
+|-----|----------|-----|----------|
+| Tab | select frequency / power / audio input / output | Esc | stop tune/PTT at once |
+| ←/→ | frequency: select digit; others: change value | ↑/↓ | frequency: change digit; others: ×10 |
+| R | rigctld on/off | T | tune |
+| P | PTT | M | mode list |
+| B | band list | F | enter frequency |
+| W | enter power | V | switch VFO |
+| U | mute selected audio channel | O | change profile |
+| L | larger log | S | settings |
+| Q / Ctrl+C | quit | | |
+
+Diagnostics of the TUI go to `~/.local/share/TrxCtrl/logs/trxctrl.log`.
 
 ```sh
 trxctrl run                     # start rigctld (or attach), live view, Ctrl+C ends
@@ -193,9 +212,12 @@ crates/trxctrl-core/   core shared by GUI and TUI
   daemon.rs            rigctld process and command line
   rig/                 rigctld protocol, connection, polling task
   station.rs           per-profile station: start/stop, status, commands
+  control.rs           frontend-independent control (station, audio, tune, band memory)
+  audio/               audio devices, volume, level meters (PulseAudio/PipeWire)
   locales/             language files
 crates/trxctrl-gui/    graphical user interface (egui/eframe)
-src/main.rs            entry point: GUI or command line
+crates/trxctrl-tui/    terminal user interface (ratatui)
+src/main.rs            entry point: GUI, TUI or command line
 ```
 
 Screenshots for development: `cargo run --features dev-screenshot` with

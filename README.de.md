@@ -56,6 +56,25 @@ Beim ersten Start (keine `Settings.ini`) öffnet sich die Ersteinrichtung.
 Frequenz: Mausrad über einer Ziffer ändert genau diese Stelle, Klick = Direkteingabe,
 ↑/↓ = Standardschritt. Esc schaltet sofort auf Empfang. Ctrl+, öffnet die Einstellungen.
 
+## Terminal-Oberfläche (TUI)
+
+Startet automatisch, wenn keine grafische Anzeige verfügbar ist (z. B. per SSH auf einem
+Raspberry Pi), oder mit `trxctrl --tui`. Ohne `Settings.ini` erscheint zuerst die Ersteinrichtung.
+
+| Taste | Funktion | Taste | Funktion |
+|-------|----------|-------|----------|
+| Tab | Frequenz / Leistung / Audio-Eingang / -Ausgang wählen | Esc | Tune/PTT sofort beenden |
+| ←/→ | Frequenz: Stelle wählen; sonst Wert ändern | ↑/↓ | Frequenz: Stelle ändern; sonst ×10 |
+| R | rigctld ein/aus | T | Tune |
+| P | PTT | M | Mode-Liste |
+| B | Bandliste | F | Frequenz eingeben |
+| W | Leistung eingeben | V | VFO umschalten |
+| U | gewählten Audiokanal stumm | O | Profil wechseln |
+| L | Log vergrößern | S | Einstellungen |
+| Q / Ctrl+C | beenden | | |
+
+Diagnosemeldungen der TUI landen in `~/.local/share/TrxCtrl/logs/trxctrl.log`.
+
 Weitere Sprachen: Datei `<code>.ftl` (Vorlage `crates/trxctrl-core/locales/en.ftl`) nach
 `~/.config/TrxCtrl/locales/` legen – sie erscheint dann in der Sprachauswahl.
 
@@ -90,6 +109,9 @@ crates/trxctrl-core/   Kern, von GUI und TUI gemeinsam genutzt
   daemon.rs            rigctld-Prozess, Befehlszeile
   rig/                 TCP-Protokoll, Verbindung, Abfrage-Task
   station.rs           Profil-Station: Start/Stop, Status, Befehle
+  control.rs           Steuerung unabhängig von der Oberfläche (Station, Audio, Tune, Bandspeicher)
+  audio/               Audiogeräte, Lautstärke, Pegelanzeige (PulseAudio/PipeWire)
+crates/trxctrl-tui/    Terminal-Oberfläche (ratatui)
 crates/trxctrl-gui/    grafische Oberfläche (egui)
   app.rs               Hauptfenster
   settings.rs          Settings-Dialog, Ersteinrichtung, Profilverwaltung

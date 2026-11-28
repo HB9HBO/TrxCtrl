@@ -165,12 +165,9 @@ struct RigOpts {
 }
 
 fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("TRXCTRL_LOG").unwrap_or_else(|_| "warn".into()))
-        .with_writer(std::io::stderr)
-        .init();
-
     let cli = Cli::parse();
+    let tui = cli.cmd.is_none() && (cli.tui || (!cli.gui && !display_available()));
+    init_logging(tui);
     let path = match &cli.config {
         Some(p) => p.clone(),
         None => Settings::default_path()?,
@@ -178,12 +175,10 @@ fn main() -> Result<()> {
 
     match cli.cmd {
         None => {
-            if cli.tui || (!cli.gui && !display_available()) {
-                println!("TrxCtrl {}: no graphical display available.", env!("CARGO_PKG_VERSION"));
-                println!("The terminal interface follows in a later phase. See `trxctrl --help`.");
-                return Ok(());
-            }
             let settings = Settings::load(&path)?;
+            if tui {
+                return trxctrl_tui::run(path, settings, cli.profile).map_err(|e| anyhow!("TUI: {e}"));
+            }
             trxctrl_gui::run(path, settings, cli.profile).map_err(|e| anyhow!("GUI: {e}"))
         }
         Some(Cmd::Ports) => cmd_ports(&path),
@@ -218,6 +213,28 @@ fn main() -> Result<()> {
             }))
         }
         Some(Cmd::Band { name }) => runtime()?.block_on(cmd_band(&path, cli.profile.as_deref(), &name)),
+    }
+}
+
+/// Diagnostics go to stderr; in the TUI to a file, so they do not
+/// disturb the screen (`~/.local/share/TrxCtrl/logs/trxctrl.log`).
+fn init_logging(tui: bool) {
+    let filter = || tracing_subscriber::EnvFilter::try_from_env("TRXCTRL_LOG").unwrap_or_else(|_| "warn".into());
+    let file = tui
+        .then(|| {
+            let dir = trxctrl_core::paths::log_dir()?;
+            std::fs::create_dir_all(&dir).ok()?;
+            std::fs::OpenOptions::new().create(true).append(true).open(dir.join("trxctrl.log")).ok()
+        })
+        .flatten();
+    match file {
+        Some(f) => tracing_subscriber::fmt()
+            .with_env_filter(filter())
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(f))
+            .init(),
+        None if tui => tracing_subscriber::fmt().with_env_filter("off").init(),
+        None => tracing_subscriber::fmt().with_env_filter(filter()).with_writer(std::io::stderr).init(),
     }
 }
 

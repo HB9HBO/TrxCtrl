@@ -71,6 +71,30 @@ pub struct RigState {
     pub last_error: Option<String>,
 }
 
+pub fn vfo_is_b(v: &str) -> bool {
+    let u = v.to_ascii_uppercase();
+    u.ends_with('B') || u == "SUB"
+}
+
+/// The VFO to switch to, in the naming the rig uses.
+/// The VFO to switch to, in the naming the rig uses.
+pub fn other_vfo(v: &str) -> &'static str {
+    match v.to_ascii_uppercase().as_str() {
+        "MAIN" => "Sub",
+        "SUB" => "Main",
+        _ if vfo_is_b(v) => "VFOA",
+        _ => "VFOB",
+    }
+}
+
+impl RigState {
+    /// VFO A (or the main VFO) is active; also when the rig does not report
+    /// its VFO. Only VFO A is stored in the band memory (spec BW-2).
+    pub fn on_vfo_a(&self) -> bool {
+        self.vfo.as_deref().is_none_or(|v| v.contains('A') || v.eq_ignore_ascii_case("Main"))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum RigCommand {
     SetFreq(u64),

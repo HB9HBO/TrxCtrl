@@ -183,3 +183,33 @@ audio-same-hub = Am selben USB-Hub wie der CAT-Port – vermutlich der Transceiv
 audio-level-hint = Signalpegel (Spitze) des Geräts: Eingang = Audio vom Funkgerät, Ausgang = Audio zum Funkgerät
 audio-not-configured = Kein Gerät gewählt – Einstellungen → Audio
 audio-missing = Gerät nicht gefunden: { $device }
+
+# Terminal-Oberfläche (TUI)
+tui-key-rigctld = rigctld
+tui-key-tune = Tune
+tui-key-ptt = PTT
+tui-key-mode = Mode
+tui-key-band = Band
+tui-key-freq = Frequenz
+tui-key-power = Leistung
+tui-key-vfo = VFO
+tui-key-profile = Profil
+tui-key-log = Log
+tui-key-settings = Einstellungen
+tui-key-quit = Beenden
+tui-key-mute = Stumm
+tui-nav = Tab Auswahl · Frequenz: ←/→ Stelle, ↑/↓ ändern · Sonst: ←/→ ändern, ↑/↓ ×10 · Esc Empfang
+tui-step = Schritt
+tui-power-input = Leistung in Watt:
+tui-exit-keys = [S] rigctld stoppen · [K] weiterlaufen lassen · [Esc] abbrechen
+tui-switch-keys = [Y] stoppen und neu starten · [N] nur wechseln · [Esc] abbrechen
+tui-restart-keys = [Y] jetzt neu starten · [N] später
+tui-settings-help = ↑/↓ Feld · ←/→ oder Enter ändern · F2 / Ctrl+S speichern · Esc abbrechen
+tui-settings-edit = Enter = übernehmen · Esc = abbrechen
+tui-model-search = Tippen zum Suchen · ↑/↓ wählen · Enter übernehmen · Esc abbrechen
+tui-select-help = ↑/↓ wählen · Enter übernehmen · Esc abbrechen
+tui-section-general = Allgemein
+tui-section-tune = Tune
+tui-saved = Einstellungen gespeichert
+tui-yes = ja
+tui-no = nein

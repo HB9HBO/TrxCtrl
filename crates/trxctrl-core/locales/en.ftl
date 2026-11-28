@@ -183,3 +183,33 @@ audio-same-hub = On the same USB hub as the CAT port – probably the transceive
 audio-level-hint = Signal level (peak) of the device: input = audio from the rig, output = audio to the rig
 audio-not-configured = No device selected – Settings → Audio
 audio-missing = Device not found: { $device }
+
+# Terminal interface (TUI)
+tui-key-rigctld = rigctld
+tui-key-tune = Tune
+tui-key-ptt = PTT
+tui-key-mode = Mode
+tui-key-band = Band
+tui-key-freq = Freq
+tui-key-power = Power
+tui-key-vfo = VFO
+tui-key-profile = Profile
+tui-key-log = Log
+tui-key-settings = Settings
+tui-key-quit = Quit
+tui-key-mute = Mute
+tui-nav = Tab select · Frequency: ←/→ digit, ↑/↓ change · Others: ←/→ change, ↑/↓ ×10 · Esc receive
+tui-step = Step
+tui-power-input = Power in watts:
+tui-exit-keys = [S] stop rigctld · [K] keep running · [Esc] cancel
+tui-switch-keys = [Y] stop and start new · [N] change only · [Esc] cancel
+tui-restart-keys = [Y] restart now · [N] later
+tui-settings-help = ↑/↓ field · ←/→ or Enter change · F2 / Ctrl+S save · Esc cancel
+tui-settings-edit = Enter = accept · Esc = cancel
+tui-model-search = Type to search · ↑/↓ select · Enter accept · Esc cancel
+tui-select-help = ↑/↓ select · Enter accept · Esc cancel
+tui-section-general = General
+tui-section-tune = Tune
+tui-saved = Settings saved
+tui-yes = yes
+tui-no = no

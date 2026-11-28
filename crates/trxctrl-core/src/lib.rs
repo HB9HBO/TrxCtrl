@@ -10,15 +10,18 @@
 pub mod audio;
 pub mod bands;
 pub mod config;
+pub mod control;
 pub mod daemon;
 pub mod freq;
 pub mod hamlib;
 pub mod i18n;
+pub mod meter;
 pub mod mode;
 pub mod paths;
 pub mod rig;
 pub mod serial;
 pub mod station;
+pub mod tune;
 
 pub use bands::Band;
 pub use config::{Profile, Settings};

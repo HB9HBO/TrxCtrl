@@ -5,7 +5,7 @@ pub mod controller;
 pub mod protocol;
 
 pub use client::RigConnection;
-pub use controller::{Capabilities, RigCommand, RigRequest, RigState};
+pub use controller::{Capabilities, RigCommand, RigRequest, RigState, other_vfo, vfo_is_b};
 
 /// Errors of the rig communication.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

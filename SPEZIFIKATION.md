@@ -4,7 +4,7 @@ Version 0.6 · Stand 2026-11-28 · Status: Entwurf
 
 Änderungen 0.2: Geräteprofile (Kap. 4.3, 5.0), Bandtasten mit letzter Einstellung und Konfiguration (H-3, Kap. 5.5, Kap. 8.2), Audiopegel max. 100 %.
 Änderungen 0.3: Eindeutige Geräteerkennung für serielle Ports und Audiogeräte (Kap. 5.6), Bandspeicher nur VFO A, parallele Profile offen gelassen.
-Änderungen 0.6: Phase 4 als erledigt markiert (mit Phase 2/3 umgesetzt).
+Änderungen 0.6: Phase 4 als erledigt markiert (mit Phase 2/3 umgesetzt). TUI umgesetzt; Tastenbelegung siehe README.
 Änderungen 0.5: Web-Oberfläche für Phase 5 (Kap. 12); Kapitel ab 12 neu nummeriert.
 Änderungen 0.4: Phase 1 umgesetzt; FTDX-10 = Hamlib-Modell 1042; G-2 präzisiert (by-id nur bei eindeutigem Gerät); serielle Parameter optional (Hamlib-Standard des Modells).
 
@@ -411,8 +411,8 @@ Ziel: Die wichtigsten Funktionen ohne grafische Anzeige, z. B. per SSH auf einem
 
 | ID | Anforderung |
 |---|---|
-| TUI-1 | Anzeige von Frequenz, Mode, VFO, Messwerten, Audio-Pegeln, rigctld-Status (farbig, sofern Terminal es unterstützt). |
-| TUI-2 | Auswahl eines Elements mit Tab; ←/→ ändert den Wert (Audio-Pegel in Feinschritten, Frequenz am Cursor, Leistung). |
+| TUI-1 | Anzeige von Frequenz, Mode, VFO, Messwerten, Audio-Pegeln, rigctld-Status (farbig, sofern Terminal es unterstützt). Die TUI übernimmt nicht Erscheinungsbild und Display-Farbe der GUI (C-6, C-7), sondern hat ein helles und ein dunkles Farbschema; welches verwendet wird, richtet sich nach dem Hintergrund des Terminals. Im Audio-Feld steht der Pegel jeweils über dem Lautstärkeregler (wie in der GUI). |
+| TUI-2 | Auswahl eines Elements mit Tab. Frequenz: ←/→ wählt die Stelle, ↑/↓ ändert sie. Leistung und Audio: ←/→ ändert den Wert (Audio in Feinschritten), ↑/↓ in 10er-Schritten. |
 | TUI-3 | Tastenkürzel wie in der Fußzeile; Esc bricht Tune/PTT sofort ab. |
 | TUI-4 | Settings in der TUI mindestens für die Felder der Ersteinrichtung (S-4) und Tune-Parameter. |
 | TUI-5 | Bandwechsel über Tasten (z. B. `B` öffnet Bandliste, Auswahl mit Pfeiltasten) und Profilwechsel (`O`). |
@@ -468,7 +468,7 @@ Zusätzliches Frontend im Browser, z. B. für Bedienung vom Tablet oder Handy im
 | 2 ✅ | GUI-Hauptfenster (Frequenz mit Mausrad, Mode, Leistung, Messanzeigen, Profilauswahl), Settings-Dialog inkl. Ersteinrichtung und Profilverwaltung, i18n en/de |
 | 3 🔄 | Audio-Backend Linux (Geräte, Pegel wie pavucontrol, Pegelanzeige) ✅, Tune über internen Tuner ✅, Tune per Audioton mit allen Sicherheitsregeln (offen) |
 | 4 ✅ | Bandauswahl mit letzter Einstellung (Auswahlliste in der Anzeige), Reiter „Bänder“ mit IARU-Regionen, VFO A/B, PTT-Button, Log-Fenster – bereits mit Phase 2/3 umgesetzt |
-| 5 | TUI-Frontend (Kap. 11), Web-Oberfläche (Kap. 12), Feinschliff |
+| 5 🔄 | TUI-Frontend (Kap. 11) ✅, Web-Oberfläche (Kap. 12) (offen), Feinschliff |
 | 6 | Portierung macOS und Windows (Audio-Backends, Pfade, Prozessverwaltung) |
 
 ---

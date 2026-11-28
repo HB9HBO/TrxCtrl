@@ -12,11 +12,12 @@ use egui::{Align, Button, Color32, ComboBox, Key, Layout, RichText, Ui, Viewport
 use tokio::sync::{broadcast, watch};
 
 use trxctrl_core::bands;
-use trxctrl_core::config::{OnExit, TUNE_TIMEOUT_MAX, TuneMethod, UI_SCALE_MAX, UI_SCALE_MIN};
+use trxctrl_core::config::{OnExit, TuneMethod, UI_SCALE_MAX, UI_SCALE_MIN};
 use trxctrl_core::freq::{format_freq, parse_freq};
 use trxctrl_core::i18n::I18n;
 use trxctrl_core::rig::RigCommand;
 use trxctrl_core::station::Indicator;
+use trxctrl_core::tune::{TuneProgress, TuneRun};
 use trxctrl_core::{Mode, Profile, RigState, Settings, StationHandle, StationStatus};
 
 use crate::settings::{DialogResult, SettingsDialog};
@@ -40,34 +41,6 @@ fn level_display(peak: f32, usable: bool) -> (Option<f32>, String) {
     }
     let db = 20.0 * peak.log10();
     (Some(((db + 60.0) / 60.0).clamp(0.0, 1.0)), format!("{db:.0} dB"))
-}
-
-/// A running tune cycle.
-struct TuneRun {
-    started: Instant,
-    timeout: Duration,
-    /// Power setting to restore afterwards.
-    saved_power: Option<f64>,
-    /// The rig was seen transmitting.
-    seen_tx: bool,
-}
-
-/// Time the rig gets to report TX after the tune command.
-const TUNE_START_GRACE: Duration = Duration::from_secs(3);
-
-fn vfo_is_b(v: &str) -> bool {
-    let u = v.to_ascii_uppercase();
-    u.ends_with('B') || u == "SUB"
-}
-
-/// The VFO to switch to, in the naming the rig uses.
-fn other_vfo(v: &str) -> &'static str {
-    match v.to_ascii_uppercase().as_str() {
-        "MAIN" => "Sub",
-        "SUB" => "Main",
-        _ if vfo_is_b(v) => "VFOA",
-        _ => "VFOB",
-    }
 }
 
 pub struct TrxApp {
@@ -120,11 +93,6 @@ pub struct TrxApp {
     error: Option<String>,
     #[cfg(feature = "dev-screenshot")]
     devshot: Option<crate::devshot::DevShot>,
-}
-
-/// Spec BW-2: only VFO A is stored in the band memory.
-fn on_vfo_a(rig: &RigState) -> bool {
-    rig.vfo.as_deref().is_none_or(|v| v.contains('A') || v.eq_ignore_ascii_case("Main"))
 }
 
 /// Count termination signals and wake the GUI; replaces the default action
@@ -410,7 +378,7 @@ impl TrxApp {
         if !rig.rig_responding || rig.ptt {
             return;
         }
-        if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), on_vfo_a(rig)) {
+        if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), rig.on_vfo_a()) {
             if bands::remember(&mut self.settings.active_profile_mut().bands, f, m) {
                 self.bands_dirty = Some(Instant::now());
             }
@@ -592,7 +560,7 @@ impl TrxApp {
                         .on_hover_text(i.t("vfo-switch"));
                     if r.clicked() {
                         if let Some(v) = rig.vfo.as_deref() {
-                            self.send(RigCommand::SetVfo(other_vfo(v).into()));
+                            self.send(RigCommand::SetVfo(trxctrl_core::rig::other_vfo(v).into()));
                         }
                     }
                     let (txt, bg) = if rig.ptt { ("TX", theme::TX) } else { ("RX", theme::display_badge()) };
@@ -725,59 +693,38 @@ impl TrxApp {
 
     /// Spec T-*: start the rig's antenna tuner with the tune power of the profile.
     fn start_tune(&mut self, rig: &RigState) {
-        let cfg = self.settings.active_profile().tune.clone();
-        let mut saved_power = None;
-        if cfg.power > 0 && rig.caps.can_set("RFPOWER") {
-            if let (Some(max), Some(current)) = (rig.max_power_w.filter(|m| *m > 0.0), rig.rf_power) {
-                if cfg.restore_power {
-                    saved_power = Some(current);
-                }
-                self.send(RigCommand::SetLevel("RFPOWER".into(), (cfg.power as f64 / max).clamp(0.0, 1.0)));
-            }
+        let (run, commands) = TuneRun::start(&self.settings.active_profile().tune, rig);
+        for c in commands {
+            self.send(c);
         }
-        self.send(RigCommand::VfoOp("TUNE".into()));
-        self.tune = Some(TuneRun {
-            started: Instant::now(),
-            timeout: Duration::from_secs(cfg.timeout_s.clamp(1, TUNE_TIMEOUT_MAX) as u64),
-            saved_power,
-            seen_tx: false,
-        });
+        self.tune = Some(run);
     }
 
-    /// Watch a running tune: done when the rig went back to receive,
-    /// or after the timeout (then transmission is stopped).
+    /// Watch a running tune (done when the rig is back on receive, or timeout).
     fn track_tune(&mut self, rig: &RigState) {
         let Some(run) = &mut self.tune else { return };
-        if rig.ptt {
-            run.seen_tx = true;
-        }
-        let elapsed = run.started.elapsed();
-        if run.seen_tx && !rig.ptt {
-            self.finish_tune(false);
-        } else if !run.seen_tx && elapsed > TUNE_START_GRACE {
-            // The rig never showed TX (tuner already matched or no TX status): done.
-            self.finish_tune(false);
-        } else if elapsed > run.timeout {
-            self.error = Some(self.i18n.t("tune-timed-out").into());
-            self.finish_tune(true);
+        match run.track(rig) {
+            TuneProgress::Running => {}
+            TuneProgress::Done => self.finish_tune(false),
+            TuneProgress::TimedOut => {
+                self.error = Some(self.i18n.t("tune-timed-out").into());
+                self.finish_tune(true);
+            }
         }
     }
 
     /// End tuning; `stop_tx` switches the rig to receive.
     fn finish_tune(&mut self, stop_tx: bool) {
         let Some(run) = self.tune.take() else { return };
-        if stop_tx {
-            self.send(RigCommand::SetPtt(false));
-        }
-        if let Some(p) = run.saved_power {
-            self.send(RigCommand::SetLevel("RFPOWER".into(), p));
+        for c in run.finish(stop_tx) {
+            self.send(c);
         }
     }
 
     /// Spec BW-3: save the band we leave, then recall the target band.
     fn select_band(&mut self, idx: usize, rig: &RigState) {
         // Spec BW-2/BW-3: save the band being left, but only from VFO A.
-        if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), on_vfo_a(rig)) {
+        if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), rig.on_vfo_a()) {
             if bands::remember(&mut self.settings.active_profile_mut().bands, f, m) {
                 self.bands_dirty = Some(Instant::now());
             }
@@ -942,6 +889,18 @@ impl TrxApp {
                 _ => actual.min(100.0),
             };
             let mut changed = false;
+            // Level meter above its volume control.
+            ui.horizontal(|ui| {
+                ui.add_space(90.0 + ui.spacing().item_spacing.x - 42.0);
+                let (fraction, text) = level_display(ch.peak, usable);
+                let zones = [
+                    Zone { from: 0.0, color: theme::GREEN },
+                    Zone { from: 0.8, color: theme::YELLOW },
+                    Zone { from: 0.95, color: theme::RED },
+                ];
+                widgets::meter(ui, "", fraction, &text, &zones, (ui.available_width() - 4.0).max(120.0))
+                    .on_hover_text(i.t("audio-level-hint"));
+            });
             ui.horizontal(|ui| {
                 ui.add_sized([90.0, 20.0], egui::Label::new(i.t(key)));
                 ui.add_enabled_ui(usable, |ui| {
@@ -978,18 +937,6 @@ impl TrxApp {
             } else if self.audio_pending[dir as usize].is_some_and(|(_, t)| t.elapsed() >= PENDING_HOLD) {
                 self.audio_pending[dir as usize] = None;
             }
-
-            ui.horizontal(|ui| {
-                ui.add_space(90.0 + ui.spacing().item_spacing.x - 42.0);
-                let (fraction, text) = level_display(ch.peak, usable);
-                let zones = [
-                    Zone { from: 0.0, color: theme::GREEN },
-                    Zone { from: 0.8, color: theme::YELLOW },
-                    Zone { from: 0.95, color: theme::RED },
-                ];
-                widgets::meter(ui, "", fraction, &text, &zones, (ui.available_width() - 4.0).max(120.0))
-                    .on_hover_text(i.t("audio-level-hint"));
-            });
             // Spec AU-5: warn if the stored device is missing.
             if ch.device.is_empty() {
                 ui.label(RichText::new(i.t("audio-not-configured")).small().color(theme::text_dim()));
