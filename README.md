@@ -52,10 +52,11 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 - Tune with an audio tone (for rigs without internal tuner)
 - macOS and Windows support (the code is kept portable from the start)
 
-## Installation (Debian 13, amd64)
+## Installation (Debian 13 amd64, Raspberry Pi OS 13 arm64)
 
 Download the `.deb` package from the
-[releases page](https://github.com/HB9HBO/TrxCtrl/releases) and install it:
+[releases page](https://github.com/HB9HBO/TrxCtrl/releases) and install it
+(`_amd64.deb` for PCs, `_arm64.deb` for a Raspberry Pi 4/5 with the current 64-bit Raspberry Pi OS):
 
 ```sh
 sudo apt install ./trxctrl_0.4.0-1_amd64.deb
@@ -64,7 +65,8 @@ sudo usermod -aG dialout $USER    # access to serial ports, then log in again
 
 `apt` also installs Hamlib (`libhamlib-utils`, provides `rigctld`). TrxCtrl then appears in
 the application menu (category *Ham Radio*). To build the package yourself:
-`packaging/build-deb.sh`.
+`packaging/build-deb.sh`. Releases are built by GitHub Actions
+(`.github/workflows/release.yml`) when a tag `v*` is pushed.
 
 ## Requirements
 

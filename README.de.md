@@ -10,10 +10,11 @@ Deutsch/Englisch, Kommandozeilenbefehle.
 
 ![TrxCtrl Hauptfenster](docs/screenshot.png)
 
-## Installation (Debian 13, amd64)
+## Installation (Debian 13 amd64, Raspberry Pi OS 13 arm64)
 
 Das `.deb`-Paket von der [Release-Seite](https://github.com/HB9HBO/TrxCtrl/releases)
-herunterladen und installieren:
+herunterladen und installieren (`_amd64.deb` für PCs, `_arm64.deb` für Raspberry Pi 4/5 mit
+aktuellem 64-Bit-Raspberry-Pi-OS):
 
 ```sh
 sudo apt install ./trxctrl_0.4.0-1_amd64.deb
@@ -22,6 +23,7 @@ sudo usermod -aG dialout $USER    # Zugriff auf serielle Ports, danach neu anmel
 
 `apt` installiert Hamlib (`libhamlib-utils`, enthält `rigctld`) mit. TrxCtrl erscheint dann
 im Anwendungsmenü (Kategorie *Amateurfunk*). Paket selbst bauen: `packaging/build-deb.sh`.
+Releases baut GitHub Actions (`.github/workflows/release.yml`), sobald ein Tag `v*` hochgeladen wird.
 
 ## Voraussetzungen
 
