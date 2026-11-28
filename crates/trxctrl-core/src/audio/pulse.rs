@@ -30,9 +30,13 @@ const LOOP_SLEEP: Duration = Duration::from_millis(10);
 const RECONNECT_DELAY: Duration = Duration::from_secs(2);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Field order matters: Rust drops fields top to bottom, and the context must
+/// go before its main loop. Otherwise freeing the context removes its events
+/// (e.g. the D-Bus watch of a connection still waiting for the server) from
+/// a main loop that is already freed: crash "Assertion '!e->dead' failed".
 struct Connection {
-    mainloop: Mainloop,
     context: Context,
+    mainloop: Mainloop,
 }
 
 impl Connection {
@@ -449,6 +453,15 @@ impl Session {
         if *s != new {
             *s = new;
         }
+    }
+}
+
+impl Drop for Session {
+    /// The meter streams belong to the context: close them before `conn`
+    /// frees context and main loop.
+    fn drop(&mut self) {
+        self.input_meter = None;
+        self.output_meter = None;
     }
 }
 

@@ -3,7 +3,7 @@
 Steuerpult für `rigctld` (Hamlib) und die Audiopegel eines Transceivers. [English README](README.md)
 Spezifikation: [SPEZIFIKATION.md](SPEZIFIKATION.md)
 
-**Stand: Version 0.4.1, Phasen 1–5 von 6** (ohne Abstimmen mit Audioton) – Kern (Konfiguration
+**Stand: Version 0.4.2, Phasen 1–5 von 6** (ohne Abstimmen mit Audioton) – Kern (Konfiguration
 mit Profilen, Geräteerkennung, rigctld-Verwaltung, Rig-Steuerung), grafische Oberfläche (egui),
 Terminal-Oberfläche (TUI), Web-Oberfläche, Audiopegel, Tune mit dem internen Tuner,
 Deutsch/Englisch, Kommandozeilenbefehle.
@@ -17,7 +17,7 @@ herunterladen und installieren (`_amd64.deb` für PCs, `_arm64.deb` für Raspber
 aktuellem 64-Bit-Raspberry-Pi-OS):
 
 ```sh
-sudo apt install ./trxctrl_0.4.1-1_amd64.deb
+sudo apt install ./trxctrl_0.4.2-1_amd64.deb
 sudo usermod -aG dialout $USER    # Zugriff auf serielle Ports, danach neu anmelden
 ```
 
