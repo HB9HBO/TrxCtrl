@@ -225,38 +225,50 @@ function renderState() {
   band.title = st.oob ? t("out-of-band") : "";
   band.classList.toggle("oob", !!st.oob);
   $("#mode").textContent = st.mode || "--";
-  $("#tune-mark").hidden = !st.tuning;
+  const tm = $("#tune-mark");
+  tm.hidden = !st.tuning;
+  tm.textContent = st.tuning && !st.tuneMine ? `TUNE · ${st.tuneBy}` : "TUNE";
+  // While anyone tunes, nobody changes the rig; only the tuner stops it.
+  const tuneLock = st.tuning;
+  const lockTitle = tuneLock ? t("tune-locked").replace(/\{ ?\$who ?\}/, st.tuneBy || "?") : "";
 
-  const locked = !running || st.ptt;
+  const locked = !running || st.ptt || tuneLock;
   $$("#bands .btn").forEach((e) => {
     e.disabled = locked;
     e.classList.toggle("on", Number(e.dataset.idx) === st.band);
-    e.title = locked ? t("bands-locked") : "";
+    e.title = tuneLock ? lockTitle : locked ? t("bands-locked") : "";
   });
   $$("#modes .btn").forEach((e) => {
     e.disabled = locked;
     e.classList.toggle("on", e.dataset.mode === st.mode);
   });
-  $$("[data-step], #freq-input-btn").forEach((e) => (e.disabled = !running));
+  $$("[data-step], #freq-input-btn").forEach((e) => (e.disabled = !running || tuneLock));
+  $("#vfo").disabled = !running || st.ptt || tuneLock;
+  $("#freq").classList.toggle("locked", tuneLock);
+  $("#freq").setAttribute("title", lockTitle);
+  $("#rigctld").disabled = tuneLock;
+  $("#profile").disabled = tuneLock;
 
   for (const k of ["s", "po", "alc", "swr"]) setMeter($(`.meters [data-m=${k}]`), st.meters[k], ZONES[k]);
 
   // Power
   const p = $("#power");
   p.max = Math.round(st.power.max);
-  p.disabled = !st.power.settable;
-  $$("[data-power]").forEach((e) => (e.disabled = !st.power.settable));
+  p.disabled = !st.power.settable || tuneLock;
+  $$("[data-power]").forEach((e) => (e.disabled = !st.power.settable || tuneLock));
   const w = held("power", st.power.w);
   if (document.activeElement !== p && w != null) p.value = Math.round(w);
   $("#power-val").textContent = w != null ? `${Math.round(w)} W` : "-- W";
 
   const tune = $("#tune");
   tune.classList.toggle("active", st.tuning);
-  tune.disabled = !running || (!st.tuning && (!st.canTune || st.ptt));
+  tune.disabled = !running || (st.tuning ? !st.tuneMine : !st.canTune || st.ptt);
   const ptt = $("#ptt");
   ptt.classList.toggle("active", st.ptt && !st.tuning);
   ptt.disabled = !running || st.tuning;
-  if (!canTx()) {
+  if (tuneLock && !st.tuneMine) {
+    tune.title = ptt.title = lockTitle;
+  } else if (!canTx()) {
     if (!st.tuning) tune.title = t("web-tx-locked");
     if (!st.ptt) ptt.title = t("web-tx-locked");
   } else {
@@ -363,7 +375,7 @@ $("#ptt").addEventListener("click", () => {
   if (!needLogin()) send({ c: "ptt", on: true });
 });
 $("#tune").addEventListener("click", () => {
-  if (st.tuning || !needLogin()) send({ c: "tune" });
+  if ((st.tuning && st.tuneMine) || !needLogin()) send({ c: "tune" });
 });
 
 // Power

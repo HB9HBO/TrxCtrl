@@ -3,9 +3,12 @@
 Steuerpult für `rigctld` (Hamlib) und die Audiopegel eines Transceivers. [English README](README.md)
 Spezifikation: [SPEZIFIKATION.md](SPEZIFIKATION.md)
 
-**Stand: Phase 2 (erster Entwurf der GUI)** – Kern (Konfiguration mit Profilen,
-Geräteerkennung, rigctld-Verwaltung, Rig-Steuerung), grafische Oberfläche (egui) mit
-Settings-Dialog und Ersteinrichtung, Deutsch/Englisch, Kommandozeilenbefehle zum Testen.
+**Stand: Version 0.4.0, Phasen 1–5 von 6** (ohne Abstimmen mit Audioton) – Kern (Konfiguration
+mit Profilen, Geräteerkennung, rigctld-Verwaltung, Rig-Steuerung), grafische Oberfläche (egui),
+Terminal-Oberfläche (TUI), Web-Oberfläche, Audiopegel, Tune mit dem internen Tuner,
+Deutsch/Englisch, Kommandozeilenbefehle.
+
+![TrxCtrl Hauptfenster](docs/screenshot.png)
 
 ## Installation (Debian 13, amd64)
 
@@ -13,7 +16,7 @@ Das `.deb`-Paket von der [Release-Seite](https://github.com/HB9HBO/TrxCtrl/relea
 herunterladen und installieren:
 
 ```sh
-sudo apt install ./trxctrl_0.3.0-1_amd64.deb
+sudo apt install ./trxctrl_0.4.0-1_amd64.deb
 sudo usermod -aG dialout $USER    # Zugriff auf serielle Ports, danach neu anmelden
 ```
 
@@ -61,6 +64,8 @@ Frequenz: Mausrad über einer Ziffer ändert genau diese Stelle, Klick = Direkte
 Startet automatisch, wenn keine grafische Anzeige verfügbar ist (z. B. per SSH auf einem
 Raspberry Pi), oder mit `trxctrl --tui`. Ohne `Settings.ini` erscheint zuerst die Ersteinrichtung.
 
+![TrxCtrl Terminal-Oberfläche](docs/screenshot-tui.png)
+
 | Taste | Funktion | Taste | Funktion |
 |-------|----------|-------|----------|
 | Tab | Frequenz / Leistung / Audio-Eingang / -Ausgang wählen | Esc | Tune/PTT sofort beenden |
@@ -82,6 +87,8 @@ Terminals. Klappt die Erkennung nicht: `TRXCTRL_TUI_THEME=light` bzw. `dark`.
 
 Bedienung im Browser, z. B. vom Tablet oder Handy im Shack:
 
+![TrxCtrl Web-Oberfläche](docs/screenshot-web.png)
+
 ```sh
 trxctrl --web                       # nur Webserver, läuft bis Ctrl+C
 trxctrl --tui --web                 # TUI und Web gleichzeitig
@@ -99,6 +106,10 @@ Mit „Ohne Passwort: eigenes Netzwerksegment darf senden und einstellen“ (INI
 `trxctrl config set --web-trust-lan true`) entfällt die Anmeldung für Geräte im selben Subnetz,
 z. B. im WLAN eines Raspberry Pi – aber nur, solange kein Passwort gesetzt ist. Ein gesetztes
 Passwort gilt für alle; bei einer Passwortänderung verfallen bestehende Anmeldungen.
+
+GUI, TUI und Web können auch als getrennte Programme am selben rigctld laufen. Während eines davon
+abstimmt (TUNE), sind in allen anderen Frequenz, Band, Mode, VFO, Leistung, PTT, Tune und rigctld
+gesperrt; angezeigt wird z. B. „TUNE · Web“. Beenden kann das Abstimmen nur, wer es gestartet hat.
 
 - Standard ist **nur lokal** (127.0.0.1). Für den Zugriff aus dem Netzwerk:
   `trxctrl config set --web-local-only false --web-password <passwort>`

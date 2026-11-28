@@ -219,3 +219,5 @@ dialog.wide form { display: flex; flex-direction: column; min-height: 0; flex: 1
 @media (max-width: 640px) {
   .field { grid-template-columns: 1fr; gap: 4px; }
 }
+
+.freq.locked .d { cursor: not-allowed; }

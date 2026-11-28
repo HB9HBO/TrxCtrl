@@ -9,6 +9,7 @@ use trxctrl_core::control::{Control, status_text};
 use trxctrl_core::i18n::I18n;
 use trxctrl_core::meter::{peak_level, s_meter_fraction, s_meter_text, swr_fraction};
 use trxctrl_core::station::Indicator;
+use trxctrl_core::tune_lock::TuneOwner;
 
 pub fn config(ctl: &Control, i: &I18n) -> String {
     let s = ctl.settings();
@@ -73,7 +74,10 @@ pub fn state(ctl: &Control, i: &I18n, msg: Option<&(u64, String, bool)>) -> Stri
         "mode": rig.mode.as_ref().map(|m| m.label().to_string()),
         "vfo": rig.vfo,
         "ptt": rig.ptt,
-        "tuning": ctl.is_tuning(),
+        // Anyone tunes (also another program); only the tuner may stop it.
+        "tuning": ctl.tune_owner().is_some(),
+        "tuneBy": ctl.tune_owner().map(|o| o.name().to_string()),
+        "tuneMine": ctl.tune_owner() == Some(TuneOwner::Own(crate::WEB.into())),
         // rigctld settings changed while the own rigctld runs: offer a restart.
         "restart": st.is_active() && ctl.owns_rigctld() && ctl.rigctld_settings_changed(),
         "canTune": ctl.can_tune(),

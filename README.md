@@ -9,8 +9,8 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 
 ![TrxCtrl main window](docs/screenshot.png)
 
-> **Status: early development (version 0.3.0; phases 1–4 of 6 done except tuning with an audio tone).** Core, rig control, the graphical user
-> interface, audio levels and tuning with the internal tuner work. Tested with a
+> **Status: early development (version 0.4.0; phases 1–5 of 6 done except tuning with an audio tone).** Core, rig control, the graphical user
+> interface, terminal interface (TUI), web interface, audio levels and tuning with the internal tuner work. Tested with a
 > Yaesu FTDX-10 on Linux. The detailed specification (German) is in
 > [SPEZIFIKATION.md](SPEZIFIKATION.md), a German README in [README.de.md](README.de.md).
 
@@ -43,12 +43,13 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 - **Terminal interface (TUI)** – starts automatically when no display is available (e.g. via
   SSH on a Raspberry Pi), or with `trxctrl --tui`: frequency, mode, band, VFO, meters, power,
   tune, PTT, audio levels, profile change and settings – all with the keyboard.
+- **Web interface** – operation from a browser (tablet, phone, headless shack computer) with
+  the same functions and settings as the GUI; login for transmitting from the network.
 - **Command line** for scripting and testing (`trxctrl status`, `trxctrl freq 14.074`, …).
 
 ### Planned
 
 - Tune with an audio tone (for rigs without internal tuner)
-- Web interface for operation from a browser (tablet, phone, headless shack computer)
 - macOS and Windows support (the code is kept portable from the start)
 
 ## Installation (Debian 13, amd64)
@@ -57,7 +58,7 @@ Download the `.deb` package from the
 [releases page](https://github.com/HB9HBO/TrxCtrl/releases) and install it:
 
 ```sh
-sudo apt install ./trxctrl_0.3.0-1_amd64.deb
+sudo apt install ./trxctrl_0.4.0-1_amd64.deb
 sudo usermod -aG dialout $USER    # access to serial ports, then log in again
 ```
 
@@ -164,6 +165,8 @@ force one of them).
 
 ### Terminal interface keys
 
+![TrxCtrl terminal interface](docs/screenshot-tui.png)
+
 | Key | Function | Key | Function |
 |-----|----------|-----|----------|
 | Tab | select frequency / power / audio input / output | Esc | stop tune/PTT at once |
@@ -182,6 +185,8 @@ overrides it).
 
 ### Web interface
 
+![TrxCtrl web interface](docs/screenshot-web.png)
+
 ```sh
 trxctrl --web                       # web server only, runs until Ctrl+C
 trxctrl --tui --web                 # TUI and web together
@@ -198,6 +203,10 @@ With "Without a password: own network segment may transmit and change settings" 
 `[Web] TrustLocalNetwork`, `trxctrl config set --web-trust-lan true`) devices in the same subnet,
 e.g. the Wi-Fi of a Raspberry Pi, need no login – but only while no password is set. A set
 password applies to everyone; changing it ends existing logins.
+
+GUI, TUI and web can also run as separate programs on the same rigctld. While one of them tunes
+(TUNE), frequency, band, mode, VFO, power, PTT, tune and rigctld are locked in all others; they
+show e.g. "TUNE · Web". Only the frontend that started tuning can stop it.
 
 - Default is **local only** (127.0.0.1). For access from the network:
   `trxctrl config set --web-local-only false --web-password <password>`

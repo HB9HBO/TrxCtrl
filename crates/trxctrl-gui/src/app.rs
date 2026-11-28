@@ -18,6 +18,7 @@ use trxctrl_core::i18n::I18n;
 use trxctrl_core::rig::RigCommand;
 use trxctrl_core::station::Indicator;
 use trxctrl_core::tune::{TuneProgress, TuneRun};
+use trxctrl_core::tune_lock::{TuneLock, TuneOwner};
 use trxctrl_core::{Mode, Profile, RigState, Settings, StationHandle, StationStatus};
 
 use crate::settings::{DialogResult, SettingsDialog};
@@ -32,6 +33,9 @@ const BAND_SAVE_DELAY: Duration = Duration::from_secs(5);
 const LOG_LINES: usize = 500;
 
 /// Level meter: peak (linear 0..1) shown on a −60…0 dB scale.
+/// Name of this frontend in the tune lock.
+const GUI: &str = "GUI";
+
 fn level_display(peak: f32, usable: bool) -> (Option<f32>, String) {
     if !usable {
         return (None, "--".into());
@@ -70,6 +74,9 @@ pub struct TrxApp {
     /// Volume in % set with the controls, until the sound server confirms it.
     audio_pending: [Option<(f32, Instant)>; 2],
     tune: Option<TuneRun>,
+    /// Tune lock shared with TUI/web programs on the same rigctld.
+    tune_lock: TuneLock,
+    locked_notice: Option<Instant>,
     wheel_accum: f32,
     /// Common height of the meter and power groups (from the last frame).
     row_height: f32,
@@ -178,6 +185,8 @@ impl TrxApp {
             audio_devices: (profile.audio.input_device.clone(), profile.audio.output_device.clone()),
             audio_pending: [None; 2],
             tune: None,
+            tune_lock: TuneLock::new(&profile.rigctld),
+            locked_notice: None,
             wheel_accum: 0.0,
             row_height: 0.0,
             fit_frames: FIT_FRAMES,
@@ -213,8 +222,39 @@ impl TrxApp {
         self.rt.spawn(async move { h.stop().await });
     }
 
-    fn send(&self, cmd: RigCommand) {
+    /// Send a command to the rig; refused while anyone tunes.
+    fn send(&mut self, cmd: RigCommand) {
+        if !self.refuse() {
+            self.cmd(cmd);
+        }
+    }
+
+    fn cmd(&self, cmd: RigCommand) {
         self.station.command_nowait(cmd);
+    }
+
+    /// Who tunes: this GUI or another program on the same rigctld.
+    fn tune_owner(&self) -> Option<TuneOwner> {
+        if self.tune.is_some() {
+            Some(TuneOwner::Own(GUI.into()))
+        } else {
+            self.tune_lock.other().map(|o| TuneOwner::Other(o.into()))
+        }
+    }
+
+    /// While anyone tunes, the rig must not be changed (only the tuner stops it).
+    fn rig_locked(&self) -> bool {
+        self.tune_owner().is_some()
+    }
+
+    /// Refuse an action while tuning; tells the user (rate limited).
+    fn refuse(&mut self) -> bool {
+        let Some(owner) = self.tune_owner() else { return false };
+        if self.locked_notice.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+            self.locked_notice = Some(Instant::now());
+            self.error = Some(self.i18n.tf("tune-locked", &[("who", owner.name())]));
+        }
+        true
     }
 
     fn spawn_station(&mut self) {
@@ -227,6 +267,10 @@ impl TrxApp {
         self.rig = station.rig_state();
         self.log_rx = station.subscribe_log();
         self.station = station;
+        if profile.rigctld != self.station_profile.rigctld {
+            self.tune = None;
+            self.tune_lock = TuneLock::new(&profile.rigctld);
+        }
         self.station_profile = profile;
     }
 
@@ -241,6 +285,9 @@ impl TrxApp {
     }
 
     fn toggle_rigctld(&mut self) {
+        if self.refuse() {
+            return;
+        }
         let st = self.status.borrow().clone();
         if st.is_active() {
             self.stop();
@@ -349,7 +396,7 @@ impl TrxApp {
     }
 
     fn switch_profile(&mut self, id: u32, stop_old: bool) {
-        if self.settings.set_active(id).is_err() {
+        if self.refuse() || self.settings.set_active(id).is_err() {
             return;
         }
         self.save_bands_now();
@@ -462,6 +509,7 @@ impl TrxApp {
         let mut chosen = active.id;
         let mut show_log = self.show_log;
         let (mut open_settings, mut toggle) = (false, false);
+        let locked = self.rig_locked();
 
         // Right side first: it must always stay visible, the left side shrinks.
         egui::containers::Sides::new().shrink_left().show(
@@ -494,7 +542,7 @@ impl TrxApp {
                 ui.separator();
                 let label = if st.is_active() { i.t("rigctld-off") } else { i.t("rigctld-on") };
                 let busy = matches!(st, StationStatus::Starting | StationStatus::Stopping);
-                toggle = ui.add_enabled(!busy, Button::new(label)).clicked();
+                toggle = ui.add_enabled(!busy && !locked, Button::new(label)).clicked();
                 widgets::led(ui, indicator_color(st.indicator()), 6.0).on_hover_text(status_text);
             },
         );
@@ -506,7 +554,7 @@ impl TrxApp {
         if toggle {
             self.toggle_rigctld();
         }
-        if chosen != active.id {
+        if chosen != active.id && !self.refuse() {
             if st.is_active() {
                 self.switch_to = Some(chosen);
             } else {
@@ -544,6 +592,8 @@ impl TrxApp {
 
     fn display(&mut self, ui: &mut Ui, rig: &RigState, running: bool) {
         let i = self.i18n.clone();
+        // While anyone tunes, frequency, band, mode and VFO stay as they are.
+        let locked = self.rig_locked();
         let freq = self.shown_freq(rig);
         let bands_list = self.settings.active_profile().bands.clone();
         let current_band = freq.and_then(|f| bands::band_index_for(&bands_list, f));
@@ -555,7 +605,7 @@ impl TrxApp {
                     ui.set_width(70.0);
                     // Shown as reported by the rig (VFOA → VFO-A, Main stays Main); click switches.
                     let text = rig.vfo.as_deref().map(|v| v.replace("VFO", "VFO-")).unwrap_or_else(|| "VFO".into());
-                    let enabled = running && !rig.ptt && rig.vfo.is_some();
+                    let enabled = running && !rig.ptt && !locked && rig.vfo.is_some();
                     let r = widgets::display_selector(ui, &text, 15.0, theme::display_accent(), enabled)
                         .on_hover_text(i.t("vfo-switch"));
                     if r.clicked() {
@@ -581,7 +631,7 @@ impl TrxApp {
                 } else {
                     r
                 };
-                if running {
+                if running && !locked {
                     if let (Some(step), Some(f)) = (r.step, freq) {
                         self.set_freq((f as i64 + step).max(1) as u64);
                     }
@@ -599,7 +649,7 @@ impl TrxApp {
                 ui.add_space(6.0);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    let band_enabled = running && !rig.ptt;
+                    let band_enabled = running && !rig.ptt && !locked;
                     // Spec H-1: orange "OOB" (out of band) outside all bands of the profile.
                     let (text, color) = match (current_band, freq) {
                         (Some(idx), _) => (bands_list[idx].name.clone(), theme::digits()),
@@ -627,8 +677,14 @@ impl TrxApp {
                     });
 
                     let mode = rig.mode.as_ref().map(|m| m.label().to_string()).unwrap_or_else(|| "--".into());
-                    let r = widgets::display_selector(ui, &mode, SELECTOR_SIZE, theme::display_accent(), running)
-                        .on_hover_text(i.t("mode-select"));
+                    let r = widgets::display_selector(
+                        ui,
+                        &mode,
+                        SELECTOR_SIZE,
+                        theme::display_accent(),
+                        running && !locked,
+                    )
+                    .on_hover_text(i.t("mode-select"));
                     #[cfg(feature = "dev-screenshot")]
                     crate::devshot::open_popup(&r, "mode");
                     egui::Popup::menu(&r).show(|ui| {
@@ -693,9 +749,16 @@ impl TrxApp {
 
     /// Spec T-*: start the rig's antenna tuner with the tune power of the profile.
     fn start_tune(&mut self, rig: &RigState) {
+        if self.refuse() {
+            return;
+        }
+        if let Err(other) = self.tune_lock.acquire(GUI) {
+            self.error = Some(self.i18n.tf("tune-locked", &[("who", &other)]));
+            return;
+        }
         let (run, commands) = TuneRun::start(&self.settings.active_profile().tune, rig);
         for c in commands {
-            self.send(c);
+            self.cmd(c);
         }
         self.tune = Some(run);
     }
@@ -717,12 +780,16 @@ impl TrxApp {
     fn finish_tune(&mut self, stop_tx: bool) {
         let Some(run) = self.tune.take() else { return };
         for c in run.finish(stop_tx) {
-            self.send(c);
+            self.cmd(c);
         }
+        self.tune_lock.release();
     }
 
     /// Spec BW-3: save the band we leave, then recall the target band.
     fn select_band(&mut self, idx: usize, rig: &RigState) {
+        if self.refuse() {
+            return;
+        }
         // Spec BW-2/BW-3: save the band being left, but only from VFO A.
         if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), rig.on_vfo_a()) {
             if bands::remember(&mut self.settings.active_profile_mut().bands, f, m) {
@@ -791,7 +858,8 @@ impl TrxApp {
     fn power_and_tx(&mut self, ui: &mut Ui, rig: &RigState, running: bool) {
         let i = self.i18n.clone();
         let max_w = rig.max_power_w.unwrap_or(100.0).round();
-        let can_set = running && rig.caps.can_set("RFPOWER");
+        let locked = self.rig_locked();
+        let can_set = running && rig.caps.can_set("RFPOWER") && !locked;
 
         let rig_w = rig.rf_power.map(|p| (p * max_w).round());
         let mut watts = match self.pending_power {
@@ -840,13 +908,21 @@ impl TrxApp {
             let size = egui::vec2(110.0, 30.0);
             let tuner = self.settings.active_profile().tune.method == TuneMethod::Tuner;
             let tuning = self.tune.is_some();
-            let tune_btn = if tuning {
-                Button::new(RichText::new(i.t("tune")).strong().color(theme::TEXT_BRIGHT)).fill(theme::TX)
-            } else {
-                Button::new(RichText::new(i.t("tune")).strong())
+            let owner = self.tune_owner();
+            let tune_btn = match &owner {
+                Some(TuneOwner::Own(_)) => {
+                    Button::new(RichText::new(i.t("tune")).strong().color(theme::TEXT_BRIGHT)).fill(theme::TX)
+                }
+                Some(TuneOwner::Other(who)) => {
+                    Button::new(RichText::new(format!("{} · {who}", i.t("tune"))).strong().color(theme::TEXT_BRIGHT))
+                        .fill(theme::TX)
+                }
+                None => Button::new(RichText::new(i.t("tune")).strong()),
             };
-            let r = ui.add_enabled(running && tuner && (tuning || !rig.ptt), tune_btn.min_size(size));
-            let r = if tuner {
+            let r = ui.add_enabled(running && tuner && (tuning || (!rig.ptt && !locked)), tune_btn.min_size(size));
+            let r = if let Some(TuneOwner::Other(who)) = &owner {
+                r.on_disabled_hover_text(i.tf("tune-locked", &[("who", who)]))
+            } else if tuner {
                 r.on_hover_text(i.t("tune-hint"))
             } else {
                 r.on_disabled_hover_text(i.t("tune-tone-later"))
@@ -863,7 +939,7 @@ impl TrxApp {
             } else {
                 Button::new(RichText::new("PTT").strong())
             };
-            if ui.add_enabled(running, ptt_btn.min_size(size)).on_hover_text(i.t("ptt-hint")).clicked() {
+            if ui.add_enabled(running && !locked, ptt_btn.min_size(size)).on_hover_text(i.t("ptt-hint")).clicked() {
                 self.send(RigCommand::SetPtt(!rig.ptt));
             }
         });
@@ -979,7 +1055,7 @@ impl TrxApp {
                 i.modifiers.command && i.key_pressed(Key::Comma),
             )
         });
-        if running {
+        if running && (up || down) && !self.refuse() {
             if let Some(f) = self.shown_freq(rig) {
                 if up {
                     self.set_freq((f as i64 + step) as u64);
@@ -989,8 +1065,11 @@ impl TrxApp {
                 }
             }
         }
-        // Spec 8.1: Esc stops transmitting immediately.
-        if esc && rig.ptt {
+        // Spec 8.1: Esc stops transmitting immediately (an own tune too,
+        // a tune of another program is not touched).
+        if esc && self.tune.is_some() {
+            self.finish_tune(true);
+        } else if esc && rig.ptt {
             self.send(RigCommand::SetPtt(false));
         }
         if settings {
@@ -1129,6 +1208,7 @@ impl eframe::App for TrxApp {
         }
         self.track_zoom(&ctx);
         self.track_audio_devices();
+        self.tune_lock.poll();
         self.track_tune(&rig);
         if !self.first_run {
             self.track_bands(&rig);

@@ -388,6 +388,7 @@ Ablauf bei Methode **Tuner**: Leistung setzen → interner Tuner (`U TUNER 1`) �
 | TU-2 | Der Timeout kann nicht deaktiviert werden. |
 | TU-3 | Bei jedem Fehler während Tune wird zuerst PTT ausgeschaltet. |
 | TU-4 | Beim Beenden des Programms oder Absturz der Oberfläche wird ein laufendes Tune abgebrochen (PTT aus). |
+| TU-5 | Tune-Sperre: Während GUI, TUI oder Web abstimmt – auch als getrenntes Programm am selben rigctld –, sind in allen anderen Oberflächen Frequenz, Band, Mode, VFO, Leistung, PTT, Tune, rigctld und Profilwechsel gesperrt, mit Hinweis „TUNE · <Oberfläche>“. Nur die abstimmende Oberfläche kann Tune beenden. Umsetzung: Dateisperre (flock) pro rigctld-Adresse/Port im Laufzeitverzeichnis; sie verschwindet mit dem Prozess. |
 
 ---
 

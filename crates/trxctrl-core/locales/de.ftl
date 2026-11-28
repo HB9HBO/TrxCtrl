@@ -237,3 +237,4 @@ issue-band-overlap = Bänder { $a } und { $b } überlappen sich
 web-password-none = leer = kein Passwort
 web-trust-segment = Ohne Passwort: eigenes Netzwerksegment darf senden und einstellen
 web-trust-segment-hint = Z. B. für das WLAN eines Raspberry Pi. Ist ein Passwort gesetzt, gilt es für alle, auch im eigenen Segment. Vom Rechner selbst ist nie eine Anmeldung nötig.
+tune-locked = { $who } stimmt gerade ab – Bedienung gesperrt, bis das Abstimmen fertig ist

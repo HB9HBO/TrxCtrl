@@ -22,6 +22,7 @@ pub mod rig;
 pub mod serial;
 pub mod station;
 pub mod tune;
+pub mod tune_lock;
 
 pub use bands::Band;
 pub use config::{Profile, Settings};

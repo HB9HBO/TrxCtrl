@@ -25,6 +25,7 @@ use trxctrl_core::freq::parse_freq;
 use trxctrl_core::i18n::I18n;
 use trxctrl_core::meter::{peak_level, s_meter_fraction, s_meter_text, swr_fraction};
 use trxctrl_core::station::Indicator;
+use trxctrl_core::tune_lock::TuneOwner;
 use trxctrl_core::{Mode, RigState, Settings, StationStatus};
 
 use settings::{FormResult, SettingsForm};
@@ -37,6 +38,9 @@ const TICK: Duration = Duration::from_millis(50);
 /// Highest frequency digit (10^8 = 100 MHz).
 const MAX_DIGIT: u32 = 8;
 const MESSAGE_TIME: Duration = Duration::from_secs(6);
+
+/// Name of this frontend in the tune lock.
+const TUI: &str = "TUI";
 
 /// Start the TUI. `settings` is `None` on first start (spec S-1, S-4).
 /// `web`: also start the web interface with these options (otherwise only
@@ -267,6 +271,7 @@ impl App {
                 match n {
                     Notice::TuneTimedOut => self.error(self.i18n.t("tune-timed-out").to_string()),
                     Notice::SaveFailed(e) => self.error(e),
+                    Notice::TuneLocked(who) => self.error(self.i18n.tf("tune-locked", &[("who", &who)])),
                 }
             }
             if let Some(w) = &mut self.web {
@@ -390,7 +395,7 @@ impl App {
         let rig = self.ctl.rig();
         let running = self.ctl.running();
         match k.code {
-            KeyCode::Esc => self.ctl.abort_tx(),
+            KeyCode::Esc => self.ctl.abort_tx_by(TUI),
             KeyCode::Tab => self.focus = self.focus.next(false),
             KeyCode::BackTab => self.focus = self.focus.next(true),
             // Frequency: ↑/↓ change the selected digit, ←/→ move the cursor.
@@ -407,7 +412,7 @@ impl App {
                 'r' => self.ctl.toggle_rigctld(),
                 't' if running => {
                     if self.ctl.can_tune() {
-                        self.ctl.toggle_tune();
+                        self.ctl.toggle_tune(TUI);
                     } else {
                         self.error(self.i18n.t("tune-tone-later").to_string());
                     }
@@ -739,8 +744,12 @@ impl App {
         }
         let mode = rig.mode.as_ref().map(|m| m.label().to_string()).unwrap_or_else(|| "--".into());
         spans.push(Span::styled(mode, Style::new().fg(accent).bold()));
-        if self.ctl.is_tuning() {
-            spans.push(Span::styled("   TUNE", Style::new().fg(self.pal.bad).bold()));
+        match self.ctl.tune_owner() {
+            Some(TuneOwner::Own(_)) => spans.push(Span::styled("   TUNE", Style::new().fg(self.pal.bad).bold())),
+            Some(TuneOwner::Other(who)) => {
+                spans.push(Span::styled(format!("   TUNE · {who}"), Style::new().fg(self.pal.bad).bold()))
+            }
+            None => {}
         }
 
         let step = 10u64.pow(self.digit);
@@ -824,7 +833,7 @@ impl App {
         ));
         let bar_line = if can_set { Line::from(bar) } else { Line::from(bar).dim() };
 
-        let tune_style = if self.ctl.is_tuning() {
+        let tune_style = if self.ctl.tune_owner().is_some() {
             Style::new().bg(Color::Red).fg(Color::White).bold()
         } else {
             Style::new().reversed()

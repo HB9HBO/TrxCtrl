@@ -20,6 +20,7 @@ use crate::mode::Mode;
 use crate::rig::{RigCommand, RigState, other_vfo};
 use crate::station::{StationHandle, StationStatus};
 use crate::tune::{TuneProgress, TuneRun};
+use crate::tune_lock::{TuneLock, TuneOwner};
 
 /// Band memory is written this long after the last change (spec BW-4).
 const BAND_SAVE_DELAY: Duration = Duration::from_secs(5);
@@ -33,7 +34,12 @@ pub enum Notice {
     TuneTimedOut,
     /// Saving the settings failed.
     SaveFailed(String),
+    /// Refused: the named frontend tunes (also in another program).
+    TuneLocked(String),
 }
+
+/// Notice about a refused command at most this often.
+const LOCKED_NOTICE_EVERY: Duration = Duration::from_secs(2);
 
 pub struct Control {
     rt: Runtime,
@@ -48,7 +54,11 @@ pub struct Control {
     log: VecDeque<String>,
     audio: AudioHandle,
     audio_devices: (String, String),
-    tune: Option<TuneRun>,
+    /// Own tuning and the frontend that started it.
+    tune: Option<(TuneRun, String)>,
+    /// Tune lock shared with other programs on the same rigctld.
+    tune_lock: TuneLock,
+    locked_notice: Option<Instant>,
     bands_dirty: Option<Instant>,
     notices: Vec<Notice>,
     shut_down: bool,
@@ -86,6 +96,8 @@ impl Control {
             path,
             settings,
             tune: None,
+            tune_lock: TuneLock::new(&profile.rigctld),
+            locked_notice: None,
             bands_dirty: None,
             notices: Vec::new(),
             shut_down: false,
@@ -128,8 +140,33 @@ impl Control {
         matches!(*self.status.borrow(), StationStatus::Running { .. }) && self.rig.borrow().rig_responding
     }
 
+    /// This program tunes.
     pub fn is_tuning(&self) -> bool {
         self.tune.is_some()
+    }
+
+    /// Who tunes (this program or another one on the same rigctld).
+    pub fn tune_owner(&self) -> Option<TuneOwner> {
+        match &self.tune {
+            Some((_, by)) => Some(TuneOwner::Own(by.clone())),
+            None => self.tune_lock.other().map(|o| TuneOwner::Other(o.to_string())),
+        }
+    }
+
+    /// While anyone tunes, frequency, mode, power, PTT, band, VFO and
+    /// rigctld must not be changed; only the tuning frontend may stop it.
+    pub fn rig_locked(&self) -> bool {
+        self.tune.is_some() || self.tune_lock.other().is_some()
+    }
+
+    /// Refuse a command while tuning; tells the user (rate limited).
+    fn refuse(&mut self) -> bool {
+        let Some(owner) = self.tune_owner() else { return false };
+        if self.locked_notice.is_none_or(|t| t.elapsed() > LOCKED_NOTICE_EVERY) {
+            self.locked_notice = Some(Instant::now());
+            self.notices.push(Notice::TuneLocked(owner.name().to_string()));
+        }
+        true
     }
 
     /// Tuning is possible with the method of the profile.
@@ -180,6 +217,7 @@ impl Control {
             }
         }
         let rig = self.rig();
+        self.tune_lock.poll();
         self.track_bands(&rig);
         self.track_tune(&rig);
         if self.bands_dirty.is_some_and(|t| t.elapsed() > BAND_SAVE_DELAY) {
@@ -200,7 +238,7 @@ impl Control {
     }
 
     fn track_tune(&mut self, rig: &RigState) {
-        let Some(run) = &mut self.tune else { return };
+        let Some((run, _)) = &mut self.tune else { return };
         match run.track(rig) {
             TuneProgress::Running => {}
             TuneProgress::Done => self.finish_tune(false),
@@ -225,6 +263,9 @@ impl Control {
     }
 
     pub fn toggle_rigctld(&mut self) {
+        if self.refuse() {
+            return;
+        }
         if self.status.borrow().is_active() {
             self.stop();
         } else {
@@ -243,7 +284,9 @@ impl Control {
 
     /// Restart rigctld with the current settings of the profile.
     pub fn restart_rigctld(&mut self) {
-        self.tune = None;
+        if self.refuse() {
+            return;
+        }
         self.replace_station(true, true);
     }
 
@@ -259,6 +302,9 @@ impl Control {
         self.rig = station.rig_state();
         self.log_rx = station.subscribe_log();
         self.station = station;
+        if profile.rigctld != self.station_profile.rigctld {
+            self.tune_lock = TuneLock::new(&profile.rigctld);
+        }
         self.station_profile = profile;
         if start_new {
             self.start();
@@ -268,10 +314,9 @@ impl Control {
     /// Switch to another profile; `stop_old` stops the own rigctld of the
     /// current profile first and then starts the new one.
     pub fn switch_profile(&mut self, id: u32, stop_old: bool) {
-        if id == self.profile().id || self.settings.set_active(id).is_err() {
+        if id == self.profile().id || self.refuse() || self.settings.set_active(id).is_err() {
             return;
         }
-        self.tune = None;
         self.save_bands_now();
         self.save();
         let autostart = self.profile().autostart;
@@ -285,7 +330,7 @@ impl Control {
         self.settings = new;
         self.save();
         if switch {
-            self.tune = None;
+            self.drop_tune();
             self.replace_station(true, false);
         }
         self.sync_audio_devices();
@@ -303,33 +348,40 @@ impl Control {
     // -------------------------------------------------------------------
     // Rig
 
-    pub fn send(&self, cmd: RigCommand) {
+    /// Send a command to the rig (refused while tuning).
+    pub fn send(&mut self, cmd: RigCommand) {
+        if !self.refuse() {
+            self.cmd(cmd);
+        }
+    }
+
+    fn cmd(&self, cmd: RigCommand) {
         self.station.command_nowait(cmd);
     }
 
-    pub fn set_freq(&self, hz: u64) {
+    pub fn set_freq(&mut self, hz: u64) {
         self.send(RigCommand::SetFreq(hz));
     }
 
-    pub fn set_mode(&self, mode: Mode) {
+    pub fn set_mode(&mut self, mode: Mode) {
         self.send(RigCommand::SetMode(mode));
     }
 
     /// Power setting in watts (needs the maximum power reported by the rig).
-    pub fn set_power_watts(&self, watts: f64) {
-        let rig = self.rig.borrow();
-        if let Some(max) = rig.max_power_w.filter(|m| *m > 0.0) {
+    pub fn set_power_watts(&mut self, watts: f64) {
+        let max = self.rig.borrow().max_power_w.filter(|m| *m > 0.0);
+        if let Some(max) = max {
             self.send(RigCommand::SetLevel("RFPOWER".into(), (watts / max).clamp(0.0, 1.0)));
         }
     }
 
-    pub fn set_ptt(&self, on: bool) {
+    pub fn set_ptt(&mut self, on: bool) {
         self.send(RigCommand::SetPtt(on));
     }
 
     /// Spec H-4: switch to the other VFO (not while transmitting).
-    pub fn toggle_vfo(&self) {
-        let rig = self.rig.borrow();
+    pub fn toggle_vfo(&mut self) {
+        let rig = self.rig();
         if rig.ptt {
             return;
         }
@@ -342,7 +394,7 @@ impl Control {
     /// Not while transmitting (BW-5).
     pub fn select_band(&mut self, idx: usize) {
         let rig = self.rig();
-        if rig.ptt || idx >= self.profile().bands.len() {
+        if rig.ptt || idx >= self.profile().bands.len() || self.refuse() {
             return;
         }
         if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), rig.on_vfo_a()) {
@@ -355,36 +407,71 @@ impl Control {
         self.set_mode(m);
     }
 
-    /// Start tuning, or stop a running tune (spec T-*).
-    pub fn toggle_tune(&mut self) {
-        if self.tune.is_some() {
-            self.finish_tune(true);
+    /// Start tuning, or stop a running tune (spec T-*). `by` names the
+    /// frontend ("GUI", "TUI", "Web"); only it may stop its tune.
+    pub fn toggle_tune(&mut self, by: &str) {
+        if let Some((_, owner)) = &self.tune {
+            if owner == by {
+                self.finish_tune(true);
+            } else {
+                self.refuse();
+            }
             return;
         }
         let rig = self.rig();
-        if !self.can_tune() || rig.ptt {
+        if !self.can_tune() || rig.ptt || self.refuse() {
+            return;
+        }
+        if let Err(other) = self.tune_lock.acquire(by) {
+            self.notices.push(Notice::TuneLocked(other));
             return;
         }
         let (run, commands) = TuneRun::start(&self.profile().tune, &rig);
         for c in commands {
-            self.send(c);
+            self.cmd(c);
         }
-        self.tune = Some(run);
+        self.tune = Some((run, by.to_string()));
     }
 
     fn finish_tune(&mut self, stop_tx: bool) {
-        let Some(run) = self.tune.take() else { return };
+        let Some((run, _)) = self.tune.take() else { return };
         for c in run.finish(stop_tx) {
-            self.send(c);
+            self.cmd(c);
+        }
+        self.tune_lock.release();
+    }
+
+    /// Forget a tune without commands (the station is replaced).
+    fn drop_tune(&mut self) {
+        self.tune = None;
+        self.tune_lock.release();
+    }
+
+    /// Esc / browser gone: stop the tune of frontend `by`, or transmitting.
+    /// A tune of another frontend is not touched (spec Q-1).
+    pub fn abort_tx_by(&mut self, by: &str) {
+        match &self.tune {
+            Some((_, owner)) if owner == by => self.finish_tune(true),
+            Some(_) => {
+                self.refuse();
+            }
+            None if self.tune_lock.other().is_some() => {
+                self.refuse();
+            }
+            None => {
+                if self.rig.borrow().ptt {
+                    self.cmd(RigCommand::SetPtt(false));
+                }
+            }
         }
     }
 
-    /// Esc: stop tuning and transmitting at once (spec Q-1).
+    /// Stop own tuning and transmitting, whoever started it (shutdown).
     pub fn abort_tx(&mut self) {
         if self.tune.is_some() {
             self.finish_tune(true);
-        } else if self.rig.borrow().ptt {
-            self.set_ptt(false);
+        } else if self.rig.borrow().ptt && self.tune_lock.other().is_none() {
+            self.cmd(RigCommand::SetPtt(false));
         }
     }
 
@@ -420,7 +507,7 @@ impl Control {
         if self.shut_down {
             return;
         }
-        if self.tune.is_some() || self.rig.borrow().ptt {
+        if self.tune.is_some() || (self.rig.borrow().ptt && self.tune_lock.other().is_none()) {
             self.abort_tx();
             let station = self.station.clone();
             let _ =

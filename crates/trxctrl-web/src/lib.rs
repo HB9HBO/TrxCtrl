@@ -58,6 +58,9 @@ pub(crate) enum Command {
     Disconnected,
 }
 
+/// Name of this frontend in the tune lock.
+pub const WEB: &str = "Web";
+
 /// Command line options for this start only; they are not saved.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WebOptions {
@@ -138,6 +141,10 @@ impl WebServer {
                 self.notify(t, true);
             }
             Notice::SaveFailed(e) => self.notify(e.clone(), true),
+            Notice::TuneLocked(who) => {
+                let t = self.i18n.tf("tune-locked", &[("who", who)]);
+                self.notify(t, true);
+            }
         }
     }
 
@@ -202,7 +209,7 @@ impl WebServer {
             }
             Command::Tune if running => {
                 if ctl.can_tune() || ctl.is_tuning() {
-                    ctl.toggle_tune();
+                    ctl.toggle_tune(WEB);
                     if ctl.is_tuning() {
                         self.tx_owner = Some((inc.client, Instant::now()));
                     }
@@ -211,8 +218,8 @@ impl WebServer {
                     self.notify(t, true);
                 }
             }
-            Command::TuneStop if ctl.is_tuning() => ctl.toggle_tune(),
-            Command::Abort => ctl.abort_tx(),
+            Command::TuneStop if ctl.is_tuning() => ctl.toggle_tune(WEB),
+            Command::Abort => ctl.abort_tx_by(WEB),
             Command::Rigctld => ctl.toggle_rigctld(),
             Command::Profile(id) => {
                 let stop_old = ctl.owns_rigctld();
@@ -225,7 +232,7 @@ impl WebServer {
             // Also while PTT is not yet confirmed by the rig.
             Command::Disconnected if self.tx_owner.is_some_and(|(c, _)| c == inc.client) => {
                 tracing::warn!("web client {} gone while transmitting: back to receive", inc.client);
-                ctl.abort_tx();
+                ctl.abort_tx_by(WEB);
                 self.tx_owner = None;
             }
             _ => {}

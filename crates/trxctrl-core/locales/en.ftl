@@ -237,3 +237,4 @@ issue-band-overlap = Bands { $a } and { $b } overlap
 web-password-none = empty = no password
 web-trust-segment = Without a password: own network segment may transmit and change settings
 web-trust-segment-hint = E.g. for the Wi-Fi of a Raspberry Pi. If a password is set, it applies to everyone, also in the own segment. No login is ever needed on this computer.
+tune-locked = { $who } is tuning – controls locked until tuning has finished
