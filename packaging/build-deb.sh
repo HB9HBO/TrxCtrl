@@ -36,7 +36,11 @@ if [ "$PKG" = trxctrl ]; then
     install -m 0644 packaging/trxctrl.desktop "$STAGE/usr/share/applications/trxctrl.desktop"
     install -m 0644 packaging/trxctrl.svg "$STAGE/usr/share/icons/hicolor/scalable/apps/trxctrl.svg"
 fi
+# systemd user service for the web interface (not enabled by default).
+mkdir -p "$STAGE/usr/lib/systemd/user"
+install -m 0644 packaging/trxctrl.service "$STAGE/usr/lib/systemd/user/trxctrl.service"
 install -m 0644 README.md "$DOC/README.md"
+install -m 0644 docs/INSTALL.md "$DOC/INSTALL.md"
 
 cat > "$DOC/copyright" <<EOT
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/

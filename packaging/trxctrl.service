@@ -1,0 +1,23 @@
+# TrxCtrl web interface as a systemd *user* service.
+# Installed to /usr/lib/systemd/user/; not enabled by default:
+#   sudo loginctl enable-linger $USER        # start at boot, without login
+#   systemctl --user enable --now trxctrl
+# Details: /usr/share/doc/trxctrl*/INSTALL.md or docs/INSTALL.md in the source.
+[Unit]
+Description=TrxCtrl web interface (rigctld and transceiver audio)
+Documentation=https://github.com/HB9HBO/TrxCtrl/blob/main/docs/INSTALL.md
+# Audio levels and volumes need the sound server of this user.
+Wants=pipewire-pulse.socket wireplumber.service
+After=pipewire-pulse.socket wireplumber.service
+
+[Service]
+ExecStart=/usr/bin/trxctrl --web
+Restart=on-failure
+RestartSec=10
+# On stop systemd ends all processes of the service, also a rigctld that
+# TrxCtrl started. To keep rigctld running for other programs and let the
+# setting "on exit" decide instead, add KillMode=process with
+#   systemctl --user edit trxctrl
+
+[Install]
+WantedBy=default.target

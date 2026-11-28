@@ -25,6 +25,9 @@ Ohne Desktop (z. B. Raspberry Pi OS Lite, Server): das Paket `trxctrl-headless_�
 keine grafische Oberfläche und braucht deshalb keine Grafikbibliotheken – TUI, Web-Oberfläche und
 Kommandozeile sind dieselben. Die beiden Pakete ersetzen sich gegenseitig.
 
+Schritt für Schritt, mit den nötigen Paketen, selbst kompiliertem Hamlib und der Web-Oberfläche als
+systemd-Dienst (`systemctl --user enable --now trxctrl`): [docs/INSTALL.md](docs/INSTALL.md) (Englisch).
+
 `apt` installiert Hamlib (`libhamlib-utils`, enthält `rigctld`) mit. TrxCtrl erscheint dann
 im Anwendungsmenü (Kategorie *Amateurfunk*). Paket selbst bauen: `packaging/build-deb.sh` (ohne GUI: `--headless`;
 nur das Programm: `cargo build --release --no-default-features`).

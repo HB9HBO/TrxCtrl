@@ -67,6 +67,9 @@ Without a desktop (e.g. Raspberry Pi OS Lite, servers) take the package `trxctrl
 It has no graphical interface and therefore needs no graphics libraries; TUI, web interface and
 command line are the same. The two packages replace each other.
 
+Step by step, including the packages needed, a self-compiled Hamlib and the web interface as a
+systemd service (`systemctl --user enable --now trxctrl`): [docs/INSTALL.md](docs/INSTALL.md).
+
 `apt` also installs Hamlib (`libhamlib-utils`, provides `rigctld`). TrxCtrl then appears in
 the application menu (category *Ham Radio*). To build the package yourself:
 `packaging/build-deb.sh` (without GUI: `--headless`; just the program:
