@@ -7,6 +7,19 @@ Spezifikation: [SPEZIFIKATION.md](SPEZIFIKATION.md)
 Geräteerkennung, rigctld-Verwaltung, Rig-Steuerung), grafische Oberfläche (egui) mit
 Settings-Dialog und Ersteinrichtung, Deutsch/Englisch, Kommandozeilenbefehle zum Testen.
 
+## Installation (Debian 13, amd64)
+
+Das `.deb`-Paket von der [Release-Seite](https://github.com/HB9HBO/TrxCtrl/releases)
+herunterladen und installieren:
+
+```sh
+sudo apt install ./trxctrl_0.3.0-1_amd64.deb
+sudo usermod -aG dialout $USER    # Zugriff auf serielle Ports, danach neu anmelden
+```
+
+`apt` installiert Hamlib (`libhamlib-utils`, enthält `rigctld`) mit. TrxCtrl erscheint dann
+im Anwendungsmenü (Kategorie *Amateurfunk*). Paket selbst bauen: `packaging/build-deb.sh`.
+
 ## Voraussetzungen
 
 - Rust (stable, ≥ 1.85)

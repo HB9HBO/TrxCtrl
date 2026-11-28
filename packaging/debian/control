@@ -1,0 +1,18 @@
+Source: trxctrl
+Section: hamradio
+Priority: optional
+Maintainer: HB9HBO
+Build-Depends: cargo, libpulse-dev, libxkbcommon-dev, libwayland-dev, libgl-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/HB9HBO/TrxCtrl
+
+Package: trxctrl
+Architecture: amd64
+Depends: ${shlibs:Depends}, libgl1, libegl1, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libxcursor1, libxi6, libxrandr2
+Recommends: libhamlib-utils, pipewire-pulse | pulseaudio
+Description: control panel for rigctld (Hamlib) and transceiver audio levels
+ TrxCtrl starts and supervises rigctld, shows frequency, mode and meters of
+ the transceiver and gives quick access to bands, power, tuner and PTT.
+ It also controls the volume and shows the levels of the transceiver's USB
+ sound device (PulseAudio/PipeWire). Other programs such as Pat or data2g
+ can use the same rigctld.

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TrxCtrl
+GenericName=Transceiver control
+GenericName[de]=Transceiver-Steuerung
+Comment=Control panel for rigctld (Hamlib) and transceiver audio levels
+Comment[de]=Steuerung für rigctld (Hamlib) und die Audiopegel des Funkgeräts
+Exec=trxctrl
+Icon=trxctrl
+Terminal=false
+Categories=HamRadio;Network;
+Keywords=hamlib;rigctld;transceiver;radio;cat;
+StartupWMClass=trxctrl

@@ -3166,7 +3166,7 @@ dependencies = [
 
 [[package]]
 name = "trxctrl"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3179,7 +3179,7 @@ dependencies = [
 
 [[package]]
 name = "trxctrl-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "dirs",
  "libc",
@@ -3194,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "trxctrl-gui"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "eframe",
  "egui",

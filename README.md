@@ -9,7 +9,7 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 
 ![TrxCtrl main window](docs/screenshot.png)
 
-> **Status: early development (phase 3 of 6).** Core, rig control, the graphical user
+> **Status: early development (phase 3 of 6, version 0.3.0).** Core, rig control, the graphical user
 > interface, audio levels and tuning with the internal tuner work. Tested with a
 > Yaesu FTDX-10 on Linux. The detailed specification (German) is in
 > [SPEZIFIKATION.md](SPEZIFIKATION.md), a German README in [README.de.md](README.de.md).
@@ -48,6 +48,20 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 - Text user interface (TUI) when no display is available
 - Web interface for operation from a browser (tablet, phone, headless shack computer)
 - macOS and Windows support (the code is kept portable from the start)
+
+## Installation (Debian 13, amd64)
+
+Download the `.deb` package from the
+[releases page](https://github.com/HB9HBO/TrxCtrl/releases) and install it:
+
+```sh
+sudo apt install ./trxctrl_0.3.0-1_amd64.deb
+sudo usermod -aG dialout $USER    # access to serial ports, then log in again
+```
+
+`apt` also installs Hamlib (`libhamlib-utils`, provides `rigctld`). TrxCtrl then appears in
+the application menu (category *Ham Radio*). To build the package yourself:
+`packaging/build-deb.sh`.
 
 ## Requirements
 
