@@ -70,6 +70,21 @@ async fn start_control_and_stop() {
         .expect("frequency after burst")
         .unwrap();
 
+    // VFO switch and tuner start (as used by the GUI).
+    h.command_nowait(trxctrl_core::rig::RigCommand::SetVfo("VFOB".into()));
+    tokio::time::timeout(Duration::from_secs(5), rig2.wait_for(|s| s.vfo.as_deref() == Some("VFOB")))
+        .await
+        .expect("VFO B selected")
+        .unwrap();
+    h.command_nowait(trxctrl_core::rig::RigCommand::SetVfo("VFOA".into()));
+    tokio::time::timeout(Duration::from_secs(5), rig2.wait_for(|s| s.vfo.as_deref() == Some("VFOA")))
+        .await
+        .expect("VFO A selected")
+        .unwrap();
+    h.command_nowait(trxctrl_core::rig::RigCommand::VfoOp("TUNE".into()));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(rig2.borrow().last_error, None);
+
     // PTT and safety: shutdown switches PTT off.
     h.set_ptt(true).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), rig2.wait_for(|s| s.ptt)).await.unwrap().unwrap();

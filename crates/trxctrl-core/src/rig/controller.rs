@@ -77,6 +77,10 @@ pub enum RigCommand {
     SetMode(Mode),
     SetPtt(bool),
     SetLevel(String, f64),
+    /// Select a VFO by its Hamlib name.
+    SetVfo(String),
+    /// VFO operation, e.g. `TUNE` (start the rig's antenna tuner).
+    VfoOp(String),
 }
 
 /// A command with an optional reply channel.
@@ -256,6 +260,8 @@ async fn execute(conn: &mut RigConnection, state: &watch::Sender<RigState>, req:
         RigCommand::SetMode(m) => conn.set_mode(m).await,
         RigCommand::SetPtt(on) => conn.set_ptt(*on).await,
         RigCommand::SetLevel(name, v) => conn.set_level(name, *v).await,
+        RigCommand::SetVfo(v) => conn.set_vfo(v).await,
+        RigCommand::VfoOp(op) => conn.vfo_op(op).await,
     };
     match result {
         Ok(()) => {
@@ -277,6 +283,28 @@ async fn execute(conn: &mut RigConnection, state: &watch::Sender<RigState>, req:
                     }
                 }
                 RigCommand::SetPtt(_) => {
+                    if let Some(p) = soft(conn.get_ptt().await)? {
+                        state.send_modify(|s| s.ptt = p);
+                    }
+                }
+                RigCommand::SetVfo(_) => {
+                    let vfo = soft(conn.get_vfo().await)?;
+                    let freq = soft(conn.get_freq().await)?;
+                    let mode = soft(conn.get_mode().await)?;
+                    state.send_modify(|s| {
+                        if vfo.is_some() {
+                            s.vfo = vfo;
+                        }
+                        if freq.is_some() {
+                            s.freq = freq;
+                        }
+                        if let Some((m, pb)) = mode {
+                            s.mode = Some(m);
+                            s.passband = Some(pb);
+                        }
+                    });
+                }
+                RigCommand::VfoOp(_) => {
                     if let Some(p) = soft(conn.get_ptt().await)? {
                         state.send_modify(|s| s.ptt = p);
                     }

@@ -80,7 +80,17 @@ ini_enum!(
 
 ini_enum!(
     /// Tune method.
-    TuneMethod default Tone { Tone => "tone", Tuner => "tuner" }
+    TuneMethod default Tuner { Tone => "tone", Tuner => "tuner" }
+);
+
+ini_enum!(
+    /// Appearance of the user interface.
+    ThemeMode default Dark { Dark => "dark", Light => "light", System => "system" }
+);
+
+ini_enum!(
+    /// Colour of the frequency display.
+    DisplayColor default Blue { Blue => "blue", Amber => "amber", Green => "green", Red => "red" }
 );
 
 impl Parity {
@@ -238,7 +248,7 @@ pub struct TuneConfig {
 impl Default for TuneConfig {
     fn default() -> Self {
         TuneConfig {
-            method: TuneMethod::Tone,
+            method: TuneMethod::Tuner,
             power: 10,
             timeout_s: 10,
             tone_freq: 1500,
@@ -287,11 +297,19 @@ pub struct UiConfig {
     pub window_geometry: String,
     /// Scaling of the whole user interface (1.0 = 100 %).
     pub scale: f32,
+    pub theme: ThemeMode,
+    pub display_color: DisplayColor,
 }
 
 impl Default for UiConfig {
     fn default() -> Self {
-        UiConfig { freq_step_default: 100, window_geometry: String::new(), scale: 1.0 }
+        UiConfig {
+            freq_step_default: 100,
+            window_geometry: String::new(),
+            scale: 1.0,
+            theme: ThemeMode::default(),
+            display_color: DisplayColor::default(),
+        }
     }
 }
 
@@ -568,6 +586,8 @@ impl Settings {
             freq_step_default: u.parse("FreqStepDefault", du.freq_step_default),
             window_geometry: u.string("WindowGeometry", ""),
             scale: u.parse("Scale", du.scale).clamp(UI_SCALE_MIN, UI_SCALE_MAX),
+            theme: u.enumeration("Theme", ThemeMode::from_ini, du.theme),
+            display_color: u.enumeration("DisplayColor", DisplayColor::from_ini, du.display_color),
         };
 
         Settings { general, profiles, ui, raw: ini }
@@ -592,7 +612,9 @@ impl Settings {
         ini.with_section(Some("Ui"))
             .set("FreqStepDefault", self.ui.freq_step_default.to_string())
             .set("WindowGeometry", self.ui.window_geometry.as_str())
-            .set("Scale", format!("{:.2}", self.ui.scale));
+            .set("Scale", format!("{:.2}", self.ui.scale))
+            .set("Theme", self.ui.theme.as_ini())
+            .set("DisplayColor", self.ui.display_color.as_ini());
 
         // Preserve unknown content. Skipped: sections of deleted profiles and
         // band sections (bands may have been removed or renamed on purpose).

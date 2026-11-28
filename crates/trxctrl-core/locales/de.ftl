@@ -16,7 +16,6 @@ freq-hint = Mausrad über einer Ziffer ändert genau diese Stelle. Klick = Frequ
 freq-input = Frequenz:
 freq-input-hint = z. B. 14.074, 7074k, 14074000 · Enter = setzen, Esc = abbrechen
 freq-invalid = Ungültige Frequenz
-mode-more = weitere…
 bands-locked = Bandwechsel ist während des Sendens oder ohne Verbindung nicht möglich
 meters-unsupported = Das Gerät liefert ALC/SWR nicht über Hamlib
 power = Leistung
@@ -26,7 +25,6 @@ mute = Stumm
 audio = Audio
 audio-in = Eingang
 audio-out = Ausgang
-audio-phase3 = (Audio-Pegelsteuerung folgt in Phase 3)
 
 # Status
 status-stopped = rigctld gestoppt
@@ -137,7 +135,6 @@ tune-tone-level = Tonpegel
 tune-swr-abort = Abbruch über SWR
 tune-swr-abort-hint = 0 = aus
 tune-restore = Leistung danach wiederherstellen
-tune-phase3 = Die Tune-Funktion selbst folgt in Phase 3.
 
 band-active = Aktiv
 band-name = Name
@@ -161,3 +158,28 @@ issue-callsign = Ungültiges Rufzeichen „{ $callsign }“
 issue-port = Profile „{ $a }“ und „{ $b }“ verwenden denselben Port { $port } (nur ein Problem, wenn beide gleichzeitig laufen)
 issue-timeout = Profil „{ $profile }“: Tune-Timeout muss 1–{ $max } s sein
 out-of-band = Außerhalb der Amateurfunkbänder (Bandgrenzen aus den Band-Einstellungen)
+band-select = Klicken, um ein Band zu wählen (letzte Einstellung wird übernommen)
+mode-select = Klicken, um den Mode zu wählen
+tune-tone-later = Abstimmen mit Audioton folgt in Phase 3; bis dahin den internen Antennentuner verwenden.
+tune-hint = Startet den Antennentuner des Geräts (mit der Tune-Leistung aus den Einstellungen). Erneut klicken bricht ab.
+tune-timed-out = Abstimmen nicht innerhalb der Zeitbegrenzung beendet – Senden gestoppt.
+vfo-switch = Klicken, um zwischen VFO A und VFO B umzuschalten
+ui-theme = Erscheinungsbild
+theme-dark = Dunkel
+theme-light = Hell
+theme-system = Wie System
+display-color = Display-Farbe
+display-blue = Blau-Weiß
+display-amber = Bernstein
+display-green = Grün (VFD)
+display-red = Rot (LED)
+audio-loading = Audiogeräte werden gelesen …
+audio-in-device = Eingangsgerät (RX-Audio)
+audio-out-device = Ausgangsgerät (TX-Audio)
+audio-none = – keines –
+audio-suggest = Geräte des Transceivers wählen
+audio-suggest-hint = Wählt die Audiogeräte am selben USB-Hub wie der CAT-Port (in der Liste hervorgehoben).
+audio-same-hub = Am selben USB-Hub wie der CAT-Port – vermutlich der Transceiver
+audio-level-hint = Signalpegel (Spitze) des Geräts: Eingang = Audio vom Funkgerät, Ausgang = Audio zum Funkgerät
+audio-not-configured = Kein Gerät gewählt – Einstellungen → Audio
+audio-missing = Gerät nicht gefunden: { $device }

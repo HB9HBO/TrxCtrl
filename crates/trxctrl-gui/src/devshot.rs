@@ -3,6 +3,7 @@
 //! `TRXCTRL_SCREENSHOT=/path/shot.png` – take the picture after
 //! `TRXCTRL_SCREENSHOT_DELAY` seconds (default 3), then quit.
 //! `TRXCTRL_SCREENSHOT_SETTINGS=<tab>` – open the settings dialog on a tab first.
+//! `TRXCTRL_SCREENSHOT_POPUP=mode|band` – open that selection list.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -60,4 +61,11 @@ fn save(path: &str, img: &egui::ColorImage) -> Result<(), String> {
     let mut w = enc.write_header().map_err(|e| e.to_string())?;
     let data: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
     w.write_image_data(&data).map_err(|e| e.to_string())
+}
+
+/// Keep the selection list `name` open for a screenshot (`TRXCTRL_SCREENSHOT_POPUP`).
+pub fn open_popup(r: &egui::Response, name: &str) {
+    if std::env::var("TRXCTRL_SCREENSHOT_POPUP").is_ok_and(|v| v == name) {
+        egui::Popup::open_id(&r.ctx, egui::Popup::default_response_id(r));
+    }
 }

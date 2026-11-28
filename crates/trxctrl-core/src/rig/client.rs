@@ -116,6 +116,16 @@ impl RigConnection {
         Ok(r.value("VFO").or(r.first()).ok_or_else(|| missing("VFO"))?.to_string())
     }
 
+    /// Select a VFO (`VFOA`, `VFOB`, `Main`, `Sub`, …).
+    pub async fn set_vfo(&mut self, vfo: &str) -> Result<(), RigError> {
+        self.command(&format!("V {vfo}")).await.map(drop)
+    }
+
+    /// Execute a VFO operation, e.g. `TUNE` starts the antenna tuner.
+    pub async fn vfo_op(&mut self, op: &str) -> Result<(), RigError> {
+        self.command(&format!("G {op}")).await.map(drop)
+    }
+
     pub async fn get_level(&mut self, name: &str) -> Result<f64, RigError> {
         let r = self.command(&format!("l {name}")).await?;
         let v = r.first().ok_or_else(|| missing(name))?;

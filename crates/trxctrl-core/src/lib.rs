@@ -7,6 +7,7 @@
 //! Platform specific code is kept in small, clearly separated modules
 //! (see [`serial`] and [`daemon`]).
 
+pub mod audio;
 pub mod bands;
 pub mod config;
 pub mod daemon;

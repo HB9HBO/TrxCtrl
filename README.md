@@ -9,8 +9,8 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 
 ![TrxCtrl main window](docs/screenshot.png)
 
-> **Status: early development (phase 2 of 6).** Core, rig control and the graphical user
-> interface work; audio level control and the tune function are next. Tested with a
+> **Status: early development (phase 3 of 6).** Core, rig control, the graphical user
+> interface, audio levels and tuning with the internal tuner work. Tested with a
 > Yaesu FTDX-10 on Linux. The detailed specification (German) is in
 > [SPEZIFIKATION.md](SPEZIFIKATION.md), a German README in [README.de.md](README.de.md).
 
@@ -27,10 +27,15 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
   `/dev/serial/by-id` or `/dev/serial/by-path` links instead of `ttyUSB0`.
 - **Seven-segment frequency display** – the mouse wheel over a digit changes exactly that
   digit; click for direct input. Digits are dimmed outside the configured band edges.
-- **Mode buttons** USB, LSB, USB-Data, LSB-Data (more modes in a drop-down).
-- **Band buttons** that recall the last frequency and mode per band (VFO A). Band plans of
-  IARU Regions 1, 2 and 3 are built in; edges, start frequency and mode are editable.
+- **Mode and band selection in the display** – click on the mode (USB, LSB, USB-Data,
+  LSB-Data, CW, AM, FM, RTTY) or on the band next to "MHz" to open a selection list.
+  Bands recall the last frequency and mode (VFO A). Band plans of IARU Regions 1, 2 and 3
+  are built in; edges, start frequency and mode are editable.
 - **Meters** S, power, ALC and SWR; power setting in watts; PTT.
+- **Audio levels** of the transceiver's sound device like pavucontrol (PulseAudio/PipeWire):
+  input and output volume (max. 100 %), mute and level meters. The devices on the same USB
+  hub as the CAT port are suggested automatically.
+- **Tune** button that starts the rig's internal antenna tuner with reduced power.
 - **Settings dialog** with all rigctld parameters, connection test and command-line
   preview. Shown automatically on first start.
 - **Scalable user interface** (50–300 %, also Ctrl + / Ctrl − / Ctrl 0).
@@ -39,10 +44,9 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 
 ### Planned
 
-- Input/output audio level control of the sound device, like pavucontrol (PulseAudio/PipeWire
-  first)
-- Tune button (sends a tone, keys the rig with reduced power and a timeout)
+- Tune with an audio tone (for rigs without internal tuner)
 - Text user interface (TUI) when no display is available
+- Web interface for operation from a browser (tablet, phone, headless shack computer)
 - macOS and Windows support (the code is kept portable from the start)
 
 ## Requirements
@@ -50,8 +54,9 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 - Rust (stable, ≥ 1.85)
 - Hamlib with `rigctld` in `PATH` (or set the path in the profile)
 - Linux: your user must be in the `dialout` group to access serial ports
-- Linux build dependencies for the GUI: the usual X11/Wayland development libraries
-  (e.g. on Debian/Ubuntu `libxkbcommon-dev libwayland-dev libgl-dev`)
+- Linux build dependencies: PulseAudio client library and the usual X11/Wayland development
+  libraries (e.g. on Debian/Ubuntu `libpulse-dev libxkbcommon-dev libwayland-dev libgl-dev`);
+  at runtime PulseAudio or PipeWire (with pipewire-pulse)
 
 ## Build
 
@@ -130,7 +135,7 @@ and port.
 |---------------------------------|-------------------------------------------------|
 | Change frequency                | mouse wheel over a digit; ↑ / ↓ standard step   |
 | Enter frequency                 | click on the display (`14.074`, `7074k`, …)     |
-| Band / mode                     | buttons below the display                       |
+| Band / mode                     | click on band / mode in the display             |
 | Back to receive immediately     | Esc                                             |
 | Settings                        | Ctrl + ,                                        |
 | Zoom                            | Ctrl + / Ctrl − / Ctrl 0                        |

@@ -1,9 +1,10 @@
 # TrxCtrl – Spezifikation
 
-Version 0.4 · Stand 2026-11-26 · Status: Entwurf
+Version 0.5 · Stand 2026-11-27 · Status: Entwurf
 
 Änderungen 0.2: Geräteprofile (Kap. 4.3, 5.0), Bandtasten mit letzter Einstellung und Konfiguration (H-3, Kap. 5.5, Kap. 8.2), Audiopegel max. 100 %.
 Änderungen 0.3: Eindeutige Geräteerkennung für serielle Ports und Audiogeräte (Kap. 5.6), Bandspeicher nur VFO A, parallele Profile offen gelassen.
+Änderungen 0.5: Web-Oberfläche für Phase 5 (Kap. 12); Kapitel ab 12 neu nummeriert.
 Änderungen 0.4: Phase 1 umgesetzt; FTDX-10 = Hamlib-Modell 1042; G-2 präzisiert (by-id nur bei eindeutigem Gerät); serielle Parameter optional (Hamlib-Standard des Modells).
 
 ---
@@ -156,6 +157,8 @@ RestorePower = true         ; vorherige Leistung nach Tune wiederherstellen
 [Ui]
 FreqStepDefault = 100       ; Hz, Schritt für ↑/↓
 Scale           = 1.25      ; Skalierung der Oberfläche (0.5–3.0)
+Theme           = dark      ; dark | light | system
+DisplayColor    = blue      ; blue | amber | green | red
 WindowGeometry  =           ; zuletzt verwendete Fenstergröße/-position
 ```
 
@@ -191,6 +194,8 @@ Oberhalb der Reiter steht eine Profil-Auswahlliste mit den Buttons **Neu**, **Du
 | C-3 | Beim Beenden | rigctld beenden / weiterlaufen lassen / nachfragen |
 | C-4 | rigctld automatisch starten | Ja/Nein, pro Profil |
 | C-5 | Skalierung | 50–300 % für die ganze Oberfläche; zusätzlich Ctrl + / Ctrl − / Ctrl 0 im Hauptfenster. Der Wert wird gespeichert, die Fenstergröße beim Start passt sich an. |
+| C-6 | Erscheinungsbild | Dunkel (Standard) / Hell / Wie System. Das Frequenzdisplay bleibt in allen Varianten dunkel. |
+| C-7 | Display-Farbe | Blau-Weiß (Standard), Bernstein, Grün (VFD), Rot (LED). Signalfarben (Messbalken, OOB, TX) bleiben unverändert. Änderungen im Dialog werden sofort als Vorschau angezeigt; Abbrechen stellt zurück. |
 
 ### 5.2 Reiter „rigctld“
 
@@ -214,18 +219,20 @@ Oberhalb der Reiter steht eine Profil-Auswahlliste mit den Buttons **Neu**, **Du
 |---|---|---|
 | A-1 | Eingangsgerät | Auflistung aller Aufnahmegeräte (Linux: PulseAudio-Sources ohne Monitor-Quellen), Geräteerkennung nach Kap. 5.6 |
 | A-2 | Ausgangsgerät | Auflistung aller Wiedergabegeräte (Linux: PulseAudio-Sinks), Geräteerkennung nach Kap. 5.6 |
-| A-3 | Feinschritt | Schrittweite der Pfeiltasten in % |
+| A-3 | Feinschritt | Schrittweite der −/+-Tasten und des Mausrads in % |
+| A-4 | Geräte des Transceivers wählen | Schaltfläche wählt Ein- und Ausgangsgerät am selben USB-Hub wie der CAT-Port (G-9); diese Geräte sind in der Liste hervorgehoben. |
 
 ### 5.4 Reiter „Tune“
 
 | ID | Feld | Hinweise |
 |---|---|---|
-| T-1 | Methode | Audioton oder interner Antennentuner des Geräts |
+| T-1 | Methode | Interner Antennentuner des Geräts (Standard; Hamlib `G TUNE`) oder Audioton (folgt in Phase 3) |
 | T-2 | Tune-Leistung | Watt |
 | T-3 | Timeout | Sekunden (Pflicht, > 0, max. 60) |
 | T-4 | Tonfrequenz und Tonpegel | nur bei Methode „Audioton“ |
 | T-5 | SWR-Abbruchschwelle | 0 = deaktiviert |
 | T-6 | Leistung wiederherstellen | Ja/Nein |
+| T-7 | Ablauf Tuner | TUNE-Knopf: Leistung auf Tune-Leistung setzen (falls > 0), Tuner starten. Fertig, wenn das Gerät wieder auf Empfang ist (oder nach 3 s ohne Sendemeldung). Nach Timeout wird Senden gestoppt. Erneuter Klick oder Esc bricht ab. Danach Leistung wiederherstellen. |
 
 ### 5.5 Reiter „Bänder“
 
@@ -233,7 +240,7 @@ Tabelle mit einer Zeile pro Band:
 
 | ID | Spalte / Funktion | Hinweise |
 |---|---|---|
-| B-1 | Aktiv | Nur aktive Bänder erscheinen als Taste im Hauptfenster. |
+| B-1 | Aktiv | Nur aktive Bänder erscheinen in der Bandauswahl im Hauptfenster. |
 | B-2 | Bezeichnung | z. B. „20m“; frei änderbar (Beschriftung der Taste). |
 | B-3 | Untergrenze / Obergrenze | in Hz bzw. formatiert als kHz/MHz; Prüfung: Untergrenze < Obergrenze, keine Überlappung mit anderen Bändern. |
 | B-4 | Startfrequenz / Startmode | wird verwendet, solange es keine letzte Einstellung gibt; muss innerhalb der Bandgrenzen liegen. |
@@ -309,11 +316,11 @@ Gestaltung angelehnt an die Frontplatte eines Funkgeräts: dunkler Hintergrund, 
 
 | ID | Element | Verhalten |
 |---|---|---|
-| H-1 | **Frequenzanzeige** | Große Ziffern im Stil einer Siebensegment-Anzeige mit schwach sichtbaren, unbeleuchteten Segmenten (z. B. `14.074.000`). Liegt die Frequenz außerhalb aller Bänder des Profils (Bandgrenzen aus den Band-Einstellungen), werden die Ziffern leicht abgedunkelt. Mausrad über einer Ziffer ändert genau diese Stelle (wie die Abstimmung am Gerät). Klick öffnet die direkte Eingabe per Tastatur. |
-| H-2 | **Mode** | Anzeige im Display; Auswahltasten in einer eigenen Zeile direkt über den Bandtasten: USB, LSB, USB-Data (`PKTUSB`), LSB-Data (`PKTLSB`); optional CW, AM, FM. |
-| H-3 | **Bandtasten** | Eine Taste pro aktivem Band (Kap. 5.5). Ein Klick stellt die letzte Einstellung des Bandes (Frequenz und Mode) wieder her, ohne letzte Einstellung die Startwerte. Die Taste des aktuellen Bandes ist hervorgehoben. Details in Kap. 8.2. |
+| H-1 | **Frequenzanzeige** | Große Ziffern im Stil einer Siebensegment-Anzeige mit schwach sichtbaren, unbeleuchteten Segmenten (z. B. `14.074.000`). Liegt die Frequenz außerhalb aller Bänder des Profils (Bandgrenzen aus den Band-Einstellungen), werden die Ziffern leicht abgedunkelt und die Bandanzeige zeigt ein oranges „OOB“. Mausrad über einer Ziffer ändert genau diese Stelle (wie die Abstimmung am Gerät). Klick öffnet die direkte Eingabe per Tastatur. |
+| H-2 | **Mode und Band** | Anzeige im Display rechts von „MHz“: Band und Mode untereinander, gleiche Schriftgröße, linksbündig. Klick auf die Anzeige öffnet eine Auswahlliste. Mode: USB, LSB, USB-Data (`PKTUSB`), LSB-Data (`PKTLSB`), darunter CW, AM, FM, RTTY. Band: Namen aller aktiven Bänder (letzte Einstellung als Tooltip); während Senden gesperrt. |
+| H-3 | **Bandauswahl** | Auswahlliste an der Bandanzeige (H-2), ein Eintrag pro aktivem Band (Kap. 5.5). Ein Klick stellt die letzte Einstellung des Bandes (Frequenz und Mode) wieder her, ohne letzte Einstellung die Startwerte. Die Taste des aktuellen Bandes ist hervorgehoben. Details in Kap. 8.2. |
 | H-3a | **Profilauswahl** | Auswahlliste des aktiven Profils, Verhalten nach PR-5. |
-| H-4 | **VFO A/B** | Anzeige des aktiven VFO, Umschalten. |
+| H-4 | **VFO A/B** | Anzeige des aktiven VFO links im Display, so wie das Gerät ihn meldet (z. B. VFO-A, Main); Klick schaltet auf den anderen VFO um. Während Senden gesperrt. |
 | H-5 | **Messanzeigen** | Balken für S-Meter (RX), Power, ALC, SWR (TX) mit Zahlenwert. SWR farblich (grün < 1.5, gelb < 2.5, rot darüber). |
 | H-6 | **Sendeleistung** | Regler und Zahleneingabe in Watt (FTDX-10: 5–100 W). |
 | H-7 | **Audio-Pegel Eingang** | Schieberegler 0–100 % (wie pavucontrol, Maximum 100 %) plus Buttons ◀ ▶ für Feinschritte, Stumm-Taste, Prozentanzeige. Optional Pegelanzeige des Eingangssignals. Ist der Pegel extern über 100 % gesetzt, wird der tatsächliche Wert angezeigt; jede Bedienung in TrxCtrl begrenzt ihn wieder auf 100 %. |
@@ -341,7 +348,7 @@ Gestaltung angelehnt an die Frontplatte eines Funkgeräts: dunkler Hintergrund, 
 | BW-2 | Frequenz und Mode von VFO A werden laufend als „letzte Einstellung“ des aktuellen Bandes gemerkt (VFO B wird nicht gespeichert). Liegt die Frequenz außerhalb aller Bänder, wird nichts gemerkt und keine Bandtaste hervorgehoben. |
 | BW-3 | Bandwechsel per Taste: zuerst Frequenz und Mode des verlassenen Bandes sichern, dann Frequenz und Mode des Zielbandes setzen. |
 | BW-4 | Gespeichert wird in der Konfigurationsdatei: verzögert (z. B. 5 s nach der letzten Änderung) und beim Beenden, damit die Datei nicht bei jedem Mausrad-Schritt geschrieben wird. |
-| BW-5 | Während Senden (PTT oder Tune) sind die Bandtasten gesperrt. |
+| BW-5 | Während Senden (PTT oder Tune) sind die Bandauswahl gesperrt. |
 | BW-6 | Einstellungen: Bandname ist fest (nur beim Hinzufügen eingeben); alle Felder einer Spalte gleich breit (Tabelle). „Alle auf Standard zurücksetzen“ mit Auswahl IARU Region 1/2/3. |
 
 ---
@@ -356,6 +363,9 @@ Gestaltung angelehnt an die Frontplatte eines Funkgeräts: dunkler Hintergrund, 
 | AU-4 | macOS: CoreAudio; Windows: WASAPI `IAudioEndpointVolume`. (Später) |
 | AU-5 | Geräte werden über eine stabile Kennung gespeichert (Linux: Sink-/Source-Name, nicht Index). Ist das gespeicherte Gerät nicht vorhanden, erscheint eine Warnung. |
 | AU-6 | Pegel werden in TrxCtrl auf 0–100 % begrenzt (keine Verstärkung über 100 % wie in pavucontrol möglich). |
+| AU-7 | Pegelanzeige je Richtung (Spitzenwert, −60…0 dB, grün/gelb ab −12 dB/rot ab −3 dB): Eingang = Signal vom Funkgerät, Ausgang = Monitor des Wiedergabegeräts (was zum Funkgerät geht, nach der Lautstärke). Wie pavucontrol per Server-Spitzenwerterkennung, 40 Werte/s; Anzeige mit ca. 40 Bildern/s, Abfall ca. 60 dB in 0,6 s. |
+| AU-8 | Bedienung im Hauptfenster: −/+ (Feinschritt A-3), Schieberegler, Mausrad, Prozentanzeige, Stumm-Taste. |
+| AU-9 | Verbindung zum Soundserver geht verloren → Fehlermeldung im Audio-Bereich, automatischer Neuverbindungsversuch. |
 
 ---
 
@@ -408,7 +418,25 @@ Ziel: Die wichtigsten Funktionen ohne grafische Anzeige, z. B. per SSH auf einem
 
 ---
 
-## 12. Mehrsprachigkeit
+## 12. Web-Oberfläche
+
+Zusätzliches Frontend im Browser, z. B. für Bedienung vom Tablet oder Handy im Shack oder wenn der Rechner am Funkgerät keinen Bildschirm hat. Nutzt wie GUI und TUI den gemeinsamen Kern (`trxctrl-core`).
+
+| ID | Anforderung |
+|---|---|
+| WEB-1 | Start mit `trxctrl --web` (optional zusätzlich zur GUI, z. B. per Einstellung „Web-Oberfläche aktivieren“). Eingebauter HTTP-Server, keine externe Software nötig. |
+| WEB-2 | Adresse und Port einstellbar; Standard nur lokal (`127.0.0.1`), analog zu „nur lokal“ bei rigctld (R-6). |
+| WEB-3 | Funktionsumfang wie das Hauptfenster: Frequenz (inkl. Schrittweise ändern), Mode, Band, VFO, Leistung, Messanzeigen, PTT, Tune, rigctld-Status und Ein/Aus, Profilwechsel. |
+| WEB-4 | Live-Aktualisierung der Anzeigen ohne Neuladen (WebSocket oder Server-Sent Events). |
+| WEB-5 | Bedienbar auf Touch-Geräten (große Schaltflächen, responsives Layout); Hell/Dunkel und Display-Farbe wie in den Einstellungen (C-6, C-7). |
+| WEB-6 | Sicherheit: Senden (PTT, Tune) aus dem Netzwerk nur nach Anmeldung (z. B. Passwort/Token in den Einstellungen). Bei Verbindungsabbruch des Browsers während PTT wird sofort auf Empfang geschaltet (Q-1). Optional HTTPS. |
+| WEB-7 | Mehrere Browser gleichzeitig möglich; alle sehen denselben Zustand. |
+| WEB-8 | Sprache wie in den Einstellungen (Kap. 13). |
+| WEB-9 | Einstellungen im Browser: mindestens Tune-Parameter und Bänder; vollständiger Settings-Dialog optional später. |
+
+---
+
+## 13. Mehrsprachigkeit
 
 | ID | Anforderung |
 |---|---|
@@ -419,7 +447,7 @@ Ziel: Die wichtigsten Funktionen ohne grafische Anzeige, z. B. per SSH auf einem
 
 ---
 
-## 13. Qualität und Sicherheit
+## 14. Qualität und Sicherheit
 
 | ID | Anforderung |
 |---|---|
@@ -431,20 +459,20 @@ Ziel: Die wichtigsten Funktionen ohne grafische Anzeige, z. B. per SSH auf einem
 
 ---
 
-## 14. Umsetzungsphasen
+## 15. Umsetzungsphasen
 
 | Phase | Inhalt |
 |---|---|
 | 1 ✅ | Workspace, Config mit Profilen (Laden/Speichern/Defaults), rigctld starten/stoppen, Status, TCP-Client, Frequenz/Mode lesen und setzen – getestet mit Dummy-Rig und FTDX-10. Zum Testen: Kommandozeilenprogramm `trxctrl` (siehe README). |
-| 2 🔄 | GUI-Hauptfenster (Frequenz mit Mausrad, Mode, Leistung, Messanzeigen, Profilauswahl), Settings-Dialog inkl. Ersteinrichtung und Profilverwaltung, i18n en/de |
-| 3 | Audio-Backend Linux (Geräte, Pegel wie pavucontrol), Tune-Funktion mit allen Sicherheitsregeln |
+| 2 ✅ | GUI-Hauptfenster (Frequenz mit Mausrad, Mode, Leistung, Messanzeigen, Profilauswahl), Settings-Dialog inkl. Ersteinrichtung und Profilverwaltung, i18n en/de |
+| 3 🔄 | Audio-Backend Linux (Geräte, Pegel wie pavucontrol, Pegelanzeige) ✅, Tune über internen Tuner ✅, Tune per Audioton mit allen Sicherheitsregeln (offen) |
 | 4 | Bandtasten mit letzter Einstellung, Reiter „Bänder“, VFO A/B, PTT-Button, Log-Fenster |
-| 5 | TUI-Frontend, Feinschliff |
+| 5 | TUI-Frontend (Kap. 11), Web-Oberfläche (Kap. 12), Feinschliff |
 | 6 | Portierung macOS und Windows (Audio-Backends, Pfade, Prozessverwaltung) |
 
 ---
 
-## 15. Offene Punkte
+## 16. Offene Punkte
 
 - Zwei Profile gleichzeitig (zwei Transceiver parallel): bewusst offen, eventuell später. Bis dahin ein aktives Profil pro TrxCtrl-Instanz. Die Architektur soll das nicht verbauen: kein globaler Rig-Zustand, rigctld-Verwaltung und Rig-Client pro Profil instanziierbar.
 - Weitere Anforderungen folgen.

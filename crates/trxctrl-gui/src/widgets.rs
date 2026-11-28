@@ -63,10 +63,10 @@ pub fn freq_display(
                 Pos2::new(x0 - gap / 3.0, rect.top()),
                 vec2(digit_w + gap * 2.0 / 3.0, rect.height()),
             );
-            painter.rect_filled(r, CornerRadius::same(3), theme::ACCENT.linear_multiply(0.10));
+            painter.rect_filled(r, CornerRadius::same(3), theme::display_accent().linear_multiply(0.10));
             painter.line_segment(
                 [Pos2::new(r.left() + 2.0, rect.bottom() + 2.0), Pos2::new(r.right() - 2.0, rect.bottom() + 2.0)],
-                Stroke::new(2.0, theme::ACCENT),
+                Stroke::new(2.0, theme::display_accent()),
             );
         }
         let ch = match &text {
@@ -74,7 +74,7 @@ pub fn freq_display(
             Some(_) => None, // leading zero: blank
             None => Some('-'),
         };
-        seg.draw(&painter, Pos2::new(x0, top), ch, color, theme::DIGITS_DIM);
+        seg.draw(&painter, Pos2::new(x0, top), ch, color, theme::digits_dim());
         if i > 0 && (DIGITS - i) % 3 == 0 {
             let lit = text.is_some() && i > first_significant;
             let size = seg.thickness;
@@ -82,7 +82,7 @@ pub fn freq_display(
             painter.rect_filled(
                 Rect::from_center_size(c, vec2(size, size)),
                 CornerRadius::same(1),
-                if lit { color } else { theme::DIGITS_DIM },
+                if lit { color } else { theme::digits_dim() },
             );
         }
     }
@@ -235,14 +235,14 @@ pub fn meter(
         Align2::LEFT_CENTER,
         label,
         label_font.clone(),
-        theme::TEXT_DIM,
+        theme::text_dim(),
     );
 
     let bar = Rect::from_min_max(
         Pos2::new(rect.left() + label_w, rect.top() + 2.0),
         Pos2::new(rect.right() - value_w, rect.bottom() - 2.0),
     );
-    painter.rect_filled(bar, CornerRadius::same(2), theme::METER_BG);
+    painter.rect_filled(bar, CornerRadius::same(2), theme::meter_bg());
     let seg_w = bar.width() / SEGMENTS as f32;
     let lit = fraction.map(|f| (f.clamp(0.0, 1.0) * SEGMENTS as f32).round() as usize).unwrap_or(0);
     for s in 0..SEGMENTS {
@@ -252,9 +252,9 @@ pub fn meter(
             Pos2::new(bar.left() + s as f32 * seg_w + 1.0, bar.top() + 2.0),
             vec2(seg_w - 2.0, bar.height() - 4.0),
         );
-        painter.rect_filled(r, CornerRadius::same(1), if s < lit { color } else { theme::METER_OFF });
+        painter.rect_filled(r, CornerRadius::same(1), if s < lit { color } else { theme::meter_off() });
     }
-    let text_color = if fraction.is_some() { theme::DIGITS } else { theme::TEXT_DIM };
+    let text_color = if fraction.is_some() { theme::meter_text() } else { theme::text_dim() };
     painter.text(
         Pos2::new(rect.right(), rect.center().y),
         Align2::RIGHT_CENTER,
@@ -277,8 +277,8 @@ pub fn led(ui: &mut Ui, color: Color32, radius: f32) -> Response {
 /// Box with the display look (dark background, thin border).
 pub fn display_frame() -> egui::Frame {
     egui::Frame::new()
-        .fill(theme::DISPLAY_BG)
-        .stroke(Stroke::new(1.0, theme::DISPLAY_BORDER))
+        .fill(theme::display_bg())
+        .stroke(Stroke::new(1.0, theme::display_border()))
         .corner_radius(CornerRadius::same(8))
         .inner_margin(egui::Margin::symmetric(18, 12))
 }
@@ -307,4 +307,24 @@ pub fn s_meter_text(db: f64) -> String {
 /// SWR 1..5 → bar fraction.
 pub fn swr_fraction(swr: f64) -> f32 {
     ((swr - 1.0) / 4.0).clamp(0.0, 1.0) as f32
+}
+
+/// Clickable text in the display (band, mode, VFO). A frame appears
+/// while the mouse is over it.
+pub fn display_selector(ui: &mut Ui, text: &str, size: f32, color: Color32, enabled: bool) -> Response {
+    let font = FontId::proportional(size);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font, color);
+    let pad = vec2(6.0, 2.0);
+    let desired = galley.size() + 2.0 * pad;
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(desired, sense);
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        if enabled && (response.hovered() || response.has_focus()) {
+            p.rect_stroke(rect, CornerRadius::same(4), Stroke::new(1.0, theme::display_border()), StrokeKind::Inside);
+        }
+        let fg = if enabled { color } else { color.gamma_multiply(0.5) };
+        p.galley(rect.min + pad, galley, fg);
+    }
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }

@@ -16,7 +16,6 @@ freq-hint = Mouse wheel over a digit changes that digit. Click to enter a freque
 freq-input = Frequency:
 freq-input-hint = e.g. 14.074, 7074k, 14074000 · Enter = set, Esc = cancel
 freq-invalid = Invalid frequency
-mode-more = more…
 bands-locked = Band change is not possible while transmitting or without connection
 meters-unsupported = The rig does not report ALC/SWR via Hamlib
 power = Power
@@ -26,7 +25,6 @@ mute = Mute
 audio = Audio
 audio-in = Input
 audio-out = Output
-audio-phase3 = (audio level control follows in phase 3)
 
 # Status
 status-stopped = rigctld stopped
@@ -137,7 +135,6 @@ tune-tone-level = Tone level
 tune-swr-abort = Abort above SWR
 tune-swr-abort-hint = 0 = off
 tune-restore = Restore power afterwards
-tune-phase3 = The tune function itself follows in phase 3.
 
 band-active = Active
 band-name = Name
@@ -161,3 +158,28 @@ issue-callsign = Invalid callsign "{ $callsign }"
 issue-port = Profiles "{ $a }" and "{ $b }" use the same port { $port } (only a problem if both run at the same time)
 issue-timeout = Profile "{ $profile }": tune timeout must be 1–{ $max } s
 out-of-band = Outside the amateur bands (band edges from the band settings)
+band-select = Click to select a band (recalls the last setting)
+mode-select = Click to select the mode
+tune-tone-later = Tuning with an audio tone follows in phase 3; use the internal antenna tuner for now.
+tune-hint = Start the antenna tuner of the rig (with the tune power from the settings). Click again to abort.
+tune-timed-out = Tuning did not finish within the timeout – transmission stopped.
+vfo-switch = Click to switch between VFO A and VFO B
+ui-theme = Appearance
+theme-dark = Dark
+theme-light = Light
+theme-system = As system
+display-color = Display colour
+display-blue = Blue-white
+display-amber = Amber
+display-green = Green (VFD)
+display-red = Red (LED)
+audio-loading = Reading audio devices …
+audio-in-device = Input device (RX audio)
+audio-out-device = Output device (TX audio)
+audio-none = – none –
+audio-suggest = Select devices of the transceiver
+audio-suggest-hint = Selects the audio devices on the same USB hub as the CAT port (highlighted in the list).
+audio-same-hub = On the same USB hub as the CAT port – probably the transceiver
+audio-level-hint = Signal level (peak) of the device: input = audio from the rig, output = audio to the rig
+audio-not-configured = No device selected – Settings → Audio
+audio-missing = Device not found: { $device }

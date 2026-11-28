@@ -3,13 +3,14 @@
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use trxctrl_core::audio::{self, AudioDevice, Direction};
 
 use egui::{ComboBox, DragValue, Grid, RichText, ScrollArea, TextEdit, Ui};
 
 use trxctrl_core::bands::{self, Band, IaruRegion};
 use trxctrl_core::config::{
-    ConfigIssue, Handshake, LISTEN_ALL, LISTEN_LOCAL, OnExit, Parity, PttType, RigctldConfig, Settings,
-    TUNE_TIMEOUT_MAX, TuneMethod, UI_SCALE_MAX, UI_SCALE_MIN, is_valid_callsign,
+    ConfigIssue, DisplayColor, Handshake, LISTEN_ALL, LISTEN_LOCAL, OnExit, Parity, PttType, RigctldConfig, Settings,
+    TUNE_TIMEOUT_MAX, ThemeMode, TuneMethod, UI_SCALE_MAX, UI_SCALE_MIN, is_valid_callsign,
 };
 use trxctrl_core::hamlib::{self, RigModel};
 use trxctrl_core::i18n::{I18n, LanguageInfo};
@@ -54,6 +55,7 @@ pub struct SettingsDialog {
     languages: Vec<LanguageInfo>,
     ports: Vec<SerialPortInfo>,
     models: Slot<Result<Vec<RigModel>, String>>,
+    audio_devices: Slot<Result<Vec<AudioDevice>, String>>,
     model_filter: String,
     rigctld_version: Slot<String>,
     test: Option<Slot<Result<u64, String>>>,
@@ -68,6 +70,11 @@ pub struct SettingsDialog {
 }
 
 impl SettingsDialog {
+    /// Interface settings being edited (live preview of theme and colours).
+    pub fn ui_preview(&self) -> &trxctrl_core::config::UiConfig {
+        &self.draft.ui
+    }
+
     pub fn new(
         settings: &Settings,
         path: &std::path::Path,
@@ -84,6 +91,7 @@ impl SettingsDialog {
             languages: I18n::available(),
             ports: serial::list_ports(),
             models: Arc::new(Mutex::new(None)),
+            audio_devices: Arc::new(Mutex::new(None)),
             model_filter: String::new(),
             rigctld_version: Arc::new(Mutex::new(None)),
             test: None,
@@ -96,6 +104,7 @@ impl SettingsDialog {
             region: IaruRegion::Region1,
         };
         d.load_hamlib_info(ctx);
+        d.load_audio_devices(ctx);
         d
     }
 
@@ -158,7 +167,7 @@ impl SettingsDialog {
                 ui.heading(if self.first_run { i.t("settings-first-run") } else { i.t("settings-title") });
             });
             if self.first_run {
-                ui.label(RichText::new(i.t("settings-first-run-hint")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(i.t("settings-first-run-hint")).color(theme::text_dim()));
             }
             ui.add_space(4.0);
             self.profile_bar(ui, &i);
@@ -315,10 +324,27 @@ impl SettingsDialog {
                 .find(|l| l.code == g.language)
                 .map(|l| l.name.clone())
                 .unwrap_or_else(|| g.language.clone());
-            ComboBox::from_id_salt("language").selected_text(current).show_ui(ui, |ui| {
+            ComboBox::from_id_salt("language").selected_text(current).width(COMBO_W).show_ui(ui, |ui| {
                 for l in &self.languages {
                     ui.selectable_value(&mut g.language, l.code.clone(), &l.name);
                 }
+            });
+            ui.end_row();
+
+            ui.label(i.t("ui-theme"));
+            enum_choice(ui, i, "ui-theme", &mut self.draft.ui.theme, ThemeMode::ALL, |v| match v {
+                ThemeMode::Dark => "theme-dark",
+                ThemeMode::Light => "theme-light",
+                ThemeMode::System => "theme-system",
+            });
+            ui.end_row();
+
+            ui.label(i.t("display-color"));
+            enum_choice(ui, i, "display-color", &mut self.draft.ui.display_color, DisplayColor::ALL, |v| match v {
+                DisplayColor::Blue => "display-blue",
+                DisplayColor::Amber => "display-amber",
+                DisplayColor::Green => "display-green",
+                DisplayColor::Red => "display-red",
             });
             ui.end_row();
 
@@ -335,7 +361,7 @@ impl SettingsDialog {
                 {
                     self.draft.ui.scale = pct / 100.0;
                 }
-                ui.label(RichText::new(i.t("ui-scale-hint")).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(i.t("ui-scale-hint")).small().color(theme::text_dim()));
             });
             ui.end_row();
 
@@ -349,7 +375,7 @@ impl SettingsDialog {
             ui.end_row();
 
             ui.label(i.t("settings-file"));
-            ui.label(RichText::new(&self.settings_path).color(theme::TEXT_DIM).small());
+            ui.label(RichText::new(&self.settings_path).color(theme::text_dim()).small());
             ui.end_row();
         });
     }
@@ -379,7 +405,7 @@ impl SettingsDialog {
             ui.label(
                 RichText::new(version.unwrap_or_else(|| i.t("rigctld-not-found").to_string()))
                     .small()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
             ui.end_row();
 
@@ -494,7 +520,7 @@ impl SettingsDialog {
 
         let cfg = self.draft.profile(pid).unwrap().rigctld.clone();
         ui.add_space(6.0);
-        ui.label(RichText::new(i.t("command-line")).small().color(theme::TEXT_DIM));
+        ui.label(RichText::new(i.t("command-line")).small().color(theme::text_dim()));
         let exe = hamlib::find_rigctld(&cfg.path).map(|p| p.display().to_string()).unwrap_or_else(|| "rigctld".into());
         let mut preview = daemon::command_line_preview(&exe, &cfg);
         ui.add(
@@ -548,7 +574,7 @@ impl SettingsDialog {
             }
         });
         if self.active_station == Some(pid) {
-            ui.label(RichText::new(i.t("test-stop-first")).small().color(theme::TEXT_DIM));
+            ui.label(RichText::new(i.t("test-stop-first")).small().color(theme::text_dim()));
         }
 
         if refresh_ports {
@@ -559,15 +585,86 @@ impl SettingsDialog {
         }
     }
 
+    /// Audio devices are read in the background (spec A-1, A-2).
+    fn load_audio_devices(&mut self, ctx: &egui::Context) {
+        let slot = Arc::new(Mutex::new(None));
+        self.audio_devices = slot.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            *slot.lock().unwrap() = Some(audio::list_devices());
+            ctx.request_repaint();
+        });
+    }
+
     fn tab_audio(&mut self, ui: &mut Ui, i: &I18n) {
+        let devices = self.audio_devices.lock().unwrap().clone();
+        // Spec G-9: devices on the same USB hub as the CAT port belong to the transceiver.
+        let cat_hub = {
+            let dev = &self.rigctld_cfg().rig_device;
+            serial::find_port(&self.ports, dev).and_then(|p| p.by_path.as_deref()).and_then(audio::usb_hub)
+        };
+        let mut reload = false;
         let p = self.draft.profile_mut(self.profile).unwrap();
-        ui.label(RichText::new(i.t("audio-phase3")).color(theme::TEXT_DIM));
-        ui.add_space(8.0);
-        Grid::new("audio").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+        Grid::new("audio").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+            match &devices {
+                None => {
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(i.t("audio-loading"));
+                    });
+                    ui.end_row();
+                }
+                Some(Err(e)) => {
+                    ui.label("");
+                    ui.label(RichText::new(e).color(theme::RED));
+                    ui.end_row();
+                }
+                Some(Ok(list)) => {
+                    ui.label(i.t("audio-in-device"));
+                    audio_combo(ui, i, "audio-in", list, Direction::Input, &mut p.audio.input_device, &cat_hub);
+                    ui.end_row();
+                    ui.label(i.t("audio-out-device"));
+                    audio_combo(ui, i, "audio-out", list, Direction::Output, &mut p.audio.output_device, &cat_hub);
+                    ui.end_row();
+
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        reload = ui.button(i.t("ports-refresh")).clicked();
+                        let matching = |dir| {
+                            list.iter()
+                                .find(|d| {
+                                    d.direction == dir
+                                        && cat_hub.is_some()
+                                        && d.bus_path.as_deref().and_then(audio::usb_hub) == cat_hub
+                                })
+                                .map(|d| d.name.clone())
+                        };
+                        let (inp, out) = (matching(Direction::Input), matching(Direction::Output));
+                        if ui
+                            .add_enabled(inp.is_some() || out.is_some(), egui::Button::new(i.t("audio-suggest")))
+                            .on_hover_text(i.t("audio-suggest-hint"))
+                            .clicked()
+                        {
+                            if let Some(n) = inp {
+                                p.audio.input_device = n;
+                            }
+                            if let Some(n) = out {
+                                p.audio.output_device = n;
+                            }
+                        }
+                    });
+                    ui.end_row();
+                }
+            }
+
             ui.label(i.t("audio-step"));
             ui.add(DragValue::new(&mut p.audio.step).range(1..=25).suffix(" %"));
             ui.end_row();
         });
+        if reload {
+            self.load_audio_devices(ui.ctx());
+        }
     }
 
     fn tab_tune(&mut self, ui: &mut Ui, i: &I18n) {
@@ -600,7 +697,7 @@ impl SettingsDialog {
             ui.label(i.t("tune-swr-abort"));
             ui.horizontal(|ui| {
                 ui.add(DragValue::new(&mut t.swr_abort).range(0.0..=10.0).speed(0.05).fixed_decimals(1));
-                ui.label(RichText::new(i.t("tune-swr-abort-hint")).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(i.t("tune-swr-abort-hint")).small().color(theme::text_dim()));
             });
             ui.end_row();
 
@@ -609,7 +706,7 @@ impl SettingsDialog {
             ui.end_row();
         });
         ui.add_space(8.0);
-        ui.label(RichText::new(i.t("tune-phase3")).small().color(theme::TEXT_DIM));
+        ui.label(RichText::new(i.t("tune-tone-later")).small().color(theme::text_dim()));
     }
 
     fn tab_bands(&mut self, ui: &mut Ui, i: &I18n) {
@@ -621,7 +718,7 @@ impl SettingsDialog {
         let mut remove = None;
         Grid::new("bands").num_columns(8).spacing([10.0, 6.0]).striped(true).show(ui, |ui| {
             let header = |ui: &mut Ui, key: &str, w: f32| {
-                ui.add_sized([w, row_h], egui::Label::new(RichText::new(i.t(key)).small().color(theme::TEXT_DIM)));
+                ui.add_sized([w, row_h], egui::Label::new(RichText::new(i.t(key)).small().color(theme::text_dim())));
             };
             header(ui, "band-active", 40.0);
             header(ui, "band-name", 50.0);
@@ -653,7 +750,7 @@ impl SettingsDialog {
                                 }
                             }
                             None => {
-                                ui.label(RichText::new("–").color(theme::TEXT_DIM));
+                                ui.label(RichText::new("–").color(theme::text_dim()));
                             }
                         }
                     },
@@ -756,6 +853,44 @@ fn model_combo(ui: &mut Ui, i: &I18n, models: &[RigModel], model: &mut u32, filt
     });
 }
 
+/// Selection of an audio device; devices on the CAT port's USB hub are highlighted.
+fn audio_combo(
+    ui: &mut Ui,
+    i: &I18n,
+    id: &str,
+    list: &[AudioDevice],
+    dir: Direction,
+    value: &mut String,
+    cat_hub: &Option<String>,
+) {
+    let on_cat_hub = |d: &AudioDevice| cat_hub.is_some() && d.bus_path.as_deref().and_then(audio::usb_hub) == *cat_hub;
+    let selected = if value.is_empty() {
+        i.t("audio-none").to_string()
+    } else {
+        match list.iter().find(|d| d.name == *value) {
+            Some(d) => d.label(),
+            None => format!("{}  ({})", value, i.t("port-not-connected")),
+        }
+    };
+    ComboBox::from_id_salt(id).selected_text(RichText::new(selected).small()).width(WIDE_W).truncate().show_ui(
+        ui,
+        |ui| {
+            ui.selectable_value(value, String::new(), i.t("audio-none"));
+            for d in list.iter().filter(|d| d.direction == dir) {
+                let mut text = RichText::new(d.label());
+                if on_cat_hub(d) {
+                    text = text.color(theme::accent());
+                }
+                let r = ui.selectable_label(*value == d.name, text);
+                let r = if on_cat_hub(d) { r.on_hover_text(i.t("audio-same-hub")) } else { r.on_hover_text(&d.name) };
+                if r.clicked() {
+                    *value = d.name.clone();
+                }
+            }
+        },
+    );
+}
+
 fn port_combo(ui: &mut Ui, i: &I18n, id: &str, ports: &[SerialPortInfo], value: &mut String) {
     let selected = if value.is_empty() {
         i.t("port-none").to_string()
@@ -775,7 +910,7 @@ fn port_combo(ui: &mut Ui, i: &I18n, id: &str, ports: &[SerialPortInfo], value: 
                 let is_sel = p.matches(value);
                 let mut text = RichText::new(p.description());
                 if p.hint.is_some() {
-                    text = text.color(theme::ACCENT);
+                    text = text.color(theme::accent());
                 }
                 if ui.selectable_label(is_sel, text).clicked() {
                     *value = p.path.clone();
@@ -792,6 +927,22 @@ fn option_combo<T: Copy + PartialEq + ToString>(ui: &mut Ui, i: &I18n, id: &str,
         ui.selectable_value(value, None, i.t("rig-default"));
         for c in choices {
             ui.selectable_value(value, Some(*c), c.to_string());
+        }
+    });
+}
+
+/// Selection of a required enum value.
+fn enum_choice<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    i: &I18n,
+    id: &str,
+    value: &mut T,
+    all: &[T],
+    key: fn(T) -> &'static str,
+) {
+    ComboBox::from_id_salt(id).selected_text(i.t(key(*value))).width(COMBO_W).show_ui(ui, |ui| {
+        for v in all {
+            ui.selectable_value(value, *v, i.t(key(*v)));
         }
     });
 }

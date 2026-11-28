@@ -3,13 +3,16 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
+use trxctrl_core::audio::{AudioHandle, Direction};
 
 use egui::{Align, Button, Color32, ComboBox, Key, Layout, RichText, Ui, ViewportCommand};
 use tokio::sync::{broadcast, watch};
 
 use trxctrl_core::bands;
-use trxctrl_core::config::{OnExit, UI_SCALE_MAX, UI_SCALE_MIN};
+use trxctrl_core::config::{OnExit, TUNE_TIMEOUT_MAX, TuneMethod, UI_SCALE_MAX, UI_SCALE_MIN};
 use trxctrl_core::freq::{format_freq, parse_freq};
 use trxctrl_core::i18n::I18n;
 use trxctrl_core::rig::RigCommand;
@@ -26,6 +29,46 @@ const PENDING_HOLD: Duration = Duration::from_millis(1500);
 /// Band memory is written this long after the last change (spec BW-4).
 const BAND_SAVE_DELAY: Duration = Duration::from_secs(5);
 const LOG_LINES: usize = 500;
+
+/// Level meter: peak (linear 0..1) shown on a −60…0 dB scale.
+fn level_display(peak: f32, usable: bool) -> (Option<f32>, String) {
+    if !usable {
+        return (None, "--".into());
+    }
+    if peak <= 0.001 {
+        return (Some(0.0), "−60 dB".into());
+    }
+    let db = 20.0 * peak.log10();
+    (Some(((db + 60.0) / 60.0).clamp(0.0, 1.0)), format!("{db:.0} dB"))
+}
+
+/// A running tune cycle.
+struct TuneRun {
+    started: Instant,
+    timeout: Duration,
+    /// Power setting to restore afterwards.
+    saved_power: Option<f64>,
+    /// The rig was seen transmitting.
+    seen_tx: bool,
+}
+
+/// Time the rig gets to report TX after the tune command.
+const TUNE_START_GRACE: Duration = Duration::from_secs(3);
+
+fn vfo_is_b(v: &str) -> bool {
+    let u = v.to_ascii_uppercase();
+    u.ends_with('B') || u == "SUB"
+}
+
+/// The VFO to switch to, in the naming the rig uses.
+fn other_vfo(v: &str) -> &'static str {
+    match v.to_ascii_uppercase().as_str() {
+        "MAIN" => "Sub",
+        "SUB" => "Main",
+        _ if vfo_is_b(v) => "VFOA",
+        _ => "VFOB",
+    }
+}
 
 pub struct TrxApp {
     rt: tokio::runtime::Runtime,
@@ -47,7 +90,18 @@ pub struct TrxApp {
     freq_input: Option<String>,
     pending_freq: Option<(u64, Instant)>,
     pending_power: Option<(f64, Instant)>,
+    /// Audio backend (spec chapter 9).
+    audio: AudioHandle,
+    /// Devices handed to the audio backend (input, output).
+    audio_devices: (String, String),
+    /// Volume in % set with the controls, until the sound server confirms it.
+    audio_pending: [Option<(f32, Instant)>; 2],
+    tune: Option<TuneRun>,
     wheel_accum: f32,
+    /// Common height of the meter and power groups (from the last frame).
+    row_height: f32,
+    /// Frames until the window height is fitted to the content (0 = done).
+    fit_frames: u8,
     /// Settings changed (band memory, scaling) and not yet saved.
     bands_dirty: Option<Instant>,
     /// Zoom factor last applied to egui.
@@ -57,12 +111,52 @@ pub struct TrxApp {
 
     exit_dialog: bool,
     shut_down: bool,
+    /// Termination signals received (Ctrl+C in the terminal, SIGTERM, SIGHUP).
+    signals: Arc<AtomicU32>,
+    /// Signals already handled.
+    signals_seen: u32,
     switch_to: Option<u32>,
     restart_prompt: bool,
     error: Option<String>,
     #[cfg(feature = "dev-screenshot")]
     devshot: Option<crate::devshot::DevShot>,
 }
+
+/// Count termination signals and wake the GUI; replaces the default action
+/// (end the process at once), so rigctld is handled as configured.
+fn watch_signals(rt: &tokio::runtime::Runtime, ctx: &egui::Context) -> Arc<AtomicU32> {
+    let count = Arc::new(AtomicU32::new(0));
+    let (c, ctx) = (count.clone(), ctx.clone());
+    rt.spawn(async move {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            let (Ok(mut int), Ok(mut term), Ok(mut hup)) =
+                (signal(SignalKind::interrupt()), signal(SignalKind::terminate()), signal(SignalKind::hangup()))
+            else {
+                return;
+            };
+            loop {
+                tokio::select! {
+                    _ = int.recv() => {}
+                    _ = term.recv() => {}
+                    _ = hup.recv() => {}
+                }
+                c.fetch_add(1, Ordering::SeqCst);
+                ctx.request_repaint();
+            }
+        }
+        #[cfg(not(unix))]
+        while tokio::signal::ctrl_c().await.is_ok() {
+            c.fetch_add(1, Ordering::SeqCst);
+            ctx.request_repaint();
+        }
+    });
+    count
+}
+
+/// Font size of the band and mode display.
+const SELECTOR_SIZE: f32 = 22.0;
 
 impl TrxApp {
     pub fn new(
@@ -83,6 +177,7 @@ impl TrxApp {
         }
         let rt =
             tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime");
+        let signals = watch_signals(&rt, &cc.egui_ctx);
         let profile = settings.active_profile().clone();
         let station = {
             let _guard = rt.enter();
@@ -106,11 +201,19 @@ impl TrxApp {
             freq_input: None,
             pending_freq: None,
             pending_power: None,
+            audio: AudioHandle::start(&profile.audio.input_device, &profile.audio.output_device),
+            audio_devices: (profile.audio.input_device.clone(), profile.audio.output_device.clone()),
+            audio_pending: [None; 2],
+            tune: None,
             wheel_accum: 0.0,
+            row_height: 0.0,
+            fit_frames: FIT_FRAMES,
             bands_dirty: None,
             zoom_applied: 1.0,
             zoom_settle: 0,
             exit_dialog: false,
+            signals,
+            signals_seen: 0,
             shut_down: false,
             switch_to: None,
             restart_prompt: false,
@@ -185,6 +288,27 @@ impl TrxApp {
         self.rt.block_on(self.station.shutdown(stop_rigctld));
         self.save_bands_now();
         self.shut_down = true;
+    }
+
+    /// Ctrl+C in the terminal etc.: close like the window button, i.e. with
+    /// the configured behaviour for rigctld. A second signal (e.g. while the
+    /// question is open) ends at once and leaves rigctld running.
+    fn handle_signals(&mut self, ctx: &egui::Context) {
+        let n = self.signals.load(Ordering::SeqCst);
+        if n == self.signals_seen {
+            return;
+        }
+        let first = self.signals_seen == 0;
+        self.signals_seen = n;
+        if first && n == 1 {
+            tracing::info!("termination signal: closing");
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        } else {
+            tracing::info!("second termination signal: quitting, rigctld left as is");
+            self.exit_dialog = false;
+            self.shutdown(false);
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
     }
 
     fn handle_close(&mut self, ctx: &egui::Context) {
@@ -371,7 +495,13 @@ impl TrxApp {
         egui::containers::Sides::new().shrink_left().show(
             ui,
             |ui| {
-                ui.label(RichText::new("TrxCtrl").strong().color(theme::ACCENT));
+                // Program name with the author's callsign below, small enough
+                // that the bar keeps its height.
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.label(RichText::new("TrxCtrl").size(14.0).strong().color(theme::accent()));
+                    ui.label(RichText::new(AUTHOR_CALL).size(9.0).color(theme::accent_muted()));
+                });
                 ui.separator();
                 ui.label(i.t("profile"));
                 ComboBox::from_id_salt("main-profile").selected_text(&active.name).width(150.0).show_ui(ui, |ui| {
@@ -413,6 +543,26 @@ impl TrxApp {
         }
     }
 
+    /// On start: make the window just as high as the content, with the same
+    /// margin below the audio group as at the sides.
+    fn fit_window(&mut self, ctx: &egui::Context, panel_bottom: f32, content_bottom: f32) {
+        if self.fit_frames == 0 {
+            return;
+        }
+        self.fit_frames -= 1;
+        ctx.request_repaint();
+        if self.fit_frames > 0 {
+            return;
+        }
+        let slack = panel_bottom - (content_bottom + CENTRAL_MARGIN);
+        // Size of the drawing area; `viewport().inner_rect` is unknown on Wayland.
+        let inner = ctx.content_rect();
+        if slack.abs() > 1.0 {
+            let height = (inner.height() - slack).max(200.0);
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(inner.width(), height)));
+        }
+    }
+
     fn open_settings(&mut self, ctx: &egui::Context) {
         if self.dialog.is_none() {
             let active = self.status.borrow().is_active().then_some(self.station_profile.id);
@@ -423,30 +573,35 @@ impl TrxApp {
     fn display(&mut self, ui: &mut Ui, rig: &RigState, running: bool) {
         let i = self.i18n.clone();
         let freq = self.shown_freq(rig);
-        let band = rig
-            .freq
-            .and_then(|f| bands::band_index_for(&self.settings.active_profile().bands, f))
-            .map(|idx| self.settings.active_profile().bands[idx].name.clone());
+        let bands_list = self.settings.active_profile().bands.clone();
+        let current_band = freq.and_then(|f| bands::band_index_for(&bands_list, f));
 
         widgets::display_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(70.0);
-                    let vfo = rig.vfo.as_deref().map(|v| v.replace("VFO", "VFO-")).unwrap_or_else(|| "VFO".into());
-                    ui.label(RichText::new(vfo).color(theme::ACCENT).size(14.0));
-                    ui.label(RichText::new(band.unwrap_or_else(|| "--".into())).color(theme::TEXT_DIM).size(14.0));
-                    let (txt, bg) = if rig.ptt { ("TX", theme::TX) } else { ("RX", theme::METER_OFF) };
-                    ui.label(RichText::new(format!(" {txt} ")).background_color(bg).color(Color32::WHITE).strong());
+                    // Shown as reported by the rig (VFOA → VFO-A, Main stays Main); click switches.
+                    let text = rig.vfo.as_deref().map(|v| v.replace("VFO", "VFO-")).unwrap_or_else(|| "VFO".into());
+                    let enabled = running && !rig.ptt && rig.vfo.is_some();
+                    let r = widgets::display_selector(ui, &text, 15.0, theme::display_accent(), enabled)
+                        .on_hover_text(i.t("vfo-switch"));
+                    if r.clicked() {
+                        if let Some(v) = rig.vfo.as_deref() {
+                            self.send(RigCommand::SetVfo(other_vfo(v).into()));
+                        }
+                    }
+                    let (txt, bg) = if rig.ptt { ("TX", theme::TX) } else { ("RX", theme::display_badge()) };
+                    ui.label(RichText::new(format!(" {txt} ")).background_color(bg).color(theme::TEXT_BRIGHT).strong());
                 });
 
                 // Spec H-1: slightly dimmed outside the band edges set in the band settings.
                 let out_of_band =
                     freq.is_some_and(|f| bands::band_index_for(&self.settings.active_profile().bands, f).is_none());
                 let color = match (running, out_of_band) {
-                    (false, _) => theme::DIGITS_DIM,
-                    (true, true) => theme::DIGITS_OUT_OF_BAND,
-                    (true, false) => theme::DIGITS,
+                    (false, _) => theme::digits_dim(),
+                    (true, true) => theme::digits_oob(),
+                    (true, false) => theme::digits(),
                 };
                 let r = widgets::freq_display(ui, freq, theme::FREQ_SIZE, color, &mut self.wheel_accum);
                 let r = if running && out_of_band {
@@ -464,11 +619,61 @@ impl TrxApp {
                 }
                 r.response.on_hover_text(i.t("freq-hint"));
 
+                // Spec H-2/B-1: band and mode are selected by clicking on their display.
                 ui.vertical(|ui| {
                     ui.add_space(8.0);
-                    ui.label(RichText::new("MHz").color(theme::TEXT_DIM));
+                    ui.label(RichText::new("MHz").color(theme::display_text_dim()));
+                });
+                ui.add_space(6.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let band_enabled = running && !rig.ptt;
+                    // Spec H-1: orange "OOB" (out of band) outside all bands of the profile.
+                    let (text, color) = match (current_band, freq) {
+                        (Some(idx), _) => (bands_list[idx].name.clone(), theme::digits()),
+                        (None, Some(_)) => ("OOB".to_string(), theme::ORANGE),
+                        (None, None) => ("--".to_string(), theme::display_text_dim()),
+                    };
+                    let r = widgets::display_selector(ui, &text, SELECTOR_SIZE, color, band_enabled);
+                    let r = if band_enabled {
+                        r.on_hover_text(i.t("band-select"))
+                    } else {
+                        r.on_hover_text(i.t("bands-locked"))
+                    };
+                    #[cfg(feature = "dev-screenshot")]
+                    crate::devshot::open_popup(&r, "band");
+                    egui::Popup::menu(&r).show(|ui| {
+                        ui.set_min_width(100.0);
+                        for (idx, b) in bands_list.iter().enumerate().filter(|(_, b)| b.enabled) {
+                            let (f, m) = b.recall();
+                            let item =
+                                egui::Button::selectable(current_band == Some(idx), RichText::new(&b.name).size(16.0));
+                            if ui.add(item).on_hover_text(format!("{} {}", format_freq(f), m)).clicked() {
+                                self.select_band(idx, rig);
+                            }
+                        }
+                    });
+
                     let mode = rig.mode.as_ref().map(|m| m.label().to_string()).unwrap_or_else(|| "--".into());
-                    ui.label(RichText::new(mode).color(theme::ACCENT).size(22.0).strong());
+                    let r = widgets::display_selector(ui, &mode, SELECTOR_SIZE, theme::display_accent(), running)
+                        .on_hover_text(i.t("mode-select"));
+                    #[cfg(feature = "dev-screenshot")]
+                    crate::devshot::open_popup(&r, "mode");
+                    egui::Popup::menu(&r).show(|ui| {
+                        ui.set_min_width(140.0);
+                        for (n, m) in Mode::MAIN.iter().chain(Mode::EXTRA.iter()).enumerate() {
+                            if n == Mode::MAIN.len() {
+                                ui.separator();
+                            }
+                            let item = egui::Button::selectable(
+                                rig.mode.as_ref() == Some(m),
+                                RichText::new(m.label()).size(16.0),
+                            );
+                            if ui.add(item).clicked() {
+                                self.send(RigCommand::SetMode(m.clone()));
+                            }
+                        }
+                    });
                 });
             });
 
@@ -484,7 +689,7 @@ impl TrxApp {
                     if ui.input(|inp| inp.key_pressed(Key::Escape)) {
                         done = Some(false);
                     }
-                    ui.label(RichText::new(i.t("freq-input-hint")).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(i.t("freq-input-hint")).small().color(theme::text_dim()));
                 });
                 match done {
                     Some(true) => {
@@ -502,74 +707,79 @@ impl TrxApp {
         });
     }
 
-    fn mode_buttons(&mut self, ui: &mut Ui, rig: &RigState, running: bool) {
-        let i = self.i18n.clone();
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(running, |ui| {
-                for m in Mode::MAIN {
-                    let sel = rig.mode.as_ref() == Some(&m);
-                    if ui
-                        .add(
-                            Button::new(m.label())
-                                .selected(sel)
-                                .frame_when_inactive(true)
-                                .min_size(egui::vec2(84.0, 26.0)),
-                        )
-                        .clicked()
-                    {
-                        self.send(RigCommand::SetMode(m.clone()));
-                    }
+    /// Hand the devices of the active profile to the audio backend when they change.
+    fn track_audio_devices(&mut self) {
+        let a = &self.settings.active_profile().audio;
+        if (a.input_device.as_str(), a.output_device.as_str())
+            != (self.audio_devices.0.as_str(), self.audio_devices.1.as_str())
+        {
+            self.audio_devices = (a.input_device.clone(), a.output_device.clone());
+            self.audio.set_devices(&self.audio_devices.0, &self.audio_devices.1);
+            self.audio_pending = [None; 2];
+        }
+    }
+
+    /// Spec T-*: start the rig's antenna tuner with the tune power of the profile.
+    fn start_tune(&mut self, rig: &RigState) {
+        let cfg = self.settings.active_profile().tune.clone();
+        let mut saved_power = None;
+        if cfg.power > 0 && rig.caps.can_set("RFPOWER") {
+            if let (Some(max), Some(current)) = (rig.max_power_w.filter(|m| *m > 0.0), rig.rf_power) {
+                if cfg.restore_power {
+                    saved_power = Some(current);
                 }
-                let extra_sel = rig.mode.as_ref().filter(|m| !Mode::MAIN.contains(m));
-                ComboBox::from_id_salt("extra-mode")
-                    .selected_text(extra_sel.map(|m| m.label().to_string()).unwrap_or_else(|| i.t("mode-more").into()))
-                    .width(80.0)
-                    .show_ui(ui, |ui| {
-                        for m in Mode::EXTRA {
-                            if ui.selectable_label(rig.mode.as_ref() == Some(&m), m.label()).clicked() {
-                                self.send(RigCommand::SetMode(m.clone()));
-                            }
-                        }
-                    });
-            });
+                self.send(RigCommand::SetLevel("RFPOWER".into(), (cfg.power as f64 / max).clamp(0.0, 1.0)));
+            }
+        }
+        self.send(RigCommand::VfoOp("TUNE".into()));
+        self.tune = Some(TuneRun {
+            started: Instant::now(),
+            timeout: Duration::from_secs(cfg.timeout_s.clamp(1, TUNE_TIMEOUT_MAX) as u64),
+            saved_power,
+            seen_tx: false,
         });
     }
 
-    fn band_buttons(&mut self, ui: &mut Ui, rig: &RigState, running: bool) {
-        let i = self.i18n.clone();
-        let bands_list = self.settings.active_profile().bands.clone();
-        let current = rig.freq.and_then(|f| bands::band_index_for(&bands_list, f));
-        let mut clicked = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.add_enabled_ui(running && !rig.ptt, |ui| {
-                for (idx, b) in bands_list.iter().enumerate().filter(|(_, b)| b.enabled) {
-                    let r = ui.add(
-                        Button::new(&b.name)
-                            .selected(current == Some(idx))
-                            .frame_when_inactive(true)
-                            .min_size(egui::vec2(52.0, 28.0)),
-                    );
-                    let (f, m) = b.recall();
-                    let r = r.on_hover_text(format!("{} {}", format_freq(f), m));
-                    if r.clicked() {
-                        clicked = Some(idx);
-                    }
-                }
-            })
-            .response
-            .on_disabled_hover_text(i.t("bands-locked"));
-        });
-        if let Some(idx) = clicked {
-            // Spec BW-3: save the band we leave, then recall the target.
-            if let (Some(f), Some(m)) = (rig.freq, rig.mode.as_ref()) {
-                if bands::remember(&mut self.settings.active_profile_mut().bands, f, m) {
-                    self.bands_dirty = Some(Instant::now());
-                }
-            }
-            let (f, m) = self.settings.active_profile().bands[idx].recall();
-            self.set_freq(f);
-            self.send(RigCommand::SetMode(m));
+    /// Watch a running tune: done when the rig went back to receive,
+    /// or after the timeout (then transmission is stopped).
+    fn track_tune(&mut self, rig: &RigState) {
+        let Some(run) = &mut self.tune else { return };
+        if rig.ptt {
+            run.seen_tx = true;
         }
+        let elapsed = run.started.elapsed();
+        if run.seen_tx && !rig.ptt {
+            self.finish_tune(false);
+        } else if !run.seen_tx && elapsed > TUNE_START_GRACE {
+            // The rig never showed TX (tuner already matched or no TX status): done.
+            self.finish_tune(false);
+        } else if elapsed > run.timeout {
+            self.error = Some(self.i18n.t("tune-timed-out").into());
+            self.finish_tune(true);
+        }
+    }
+
+    /// End tuning; `stop_tx` switches the rig to receive.
+    fn finish_tune(&mut self, stop_tx: bool) {
+        let Some(run) = self.tune.take() else { return };
+        if stop_tx {
+            self.send(RigCommand::SetPtt(false));
+        }
+        if let Some(p) = run.saved_power {
+            self.send(RigCommand::SetLevel("RFPOWER".into(), p));
+        }
+    }
+
+    /// Spec BW-3: save the band we leave, then recall the target band.
+    fn select_band(&mut self, idx: usize, rig: &RigState) {
+        if let (Some(f), Some(m)) = (rig.freq, rig.mode.as_ref()) {
+            if bands::remember(&mut self.settings.active_profile_mut().bands, f, m) {
+                self.bands_dirty = Some(Instant::now());
+            }
+        }
+        let (f, m) = self.settings.active_profile().bands[idx].recall();
+        self.set_freq(f);
+        self.send(RigCommand::SetMode(m));
     }
 
     fn meters(&self, ui: &mut Ui, rig: &RigState) {
@@ -584,7 +794,7 @@ impl TrxApp {
             "S",
             s.map(widgets::s_meter_fraction),
             &s.map(widgets::s_meter_text).unwrap_or_else(|| "--".into()),
-            &[Zone { from: 0.0, color: theme::ACCENT }, Zone { from: 0.6, color: theme::RED }],
+            &[Zone { from: 0.0, color: theme::accent() }, Zone { from: 0.6, color: theme::RED }],
             w,
         );
 
@@ -622,7 +832,7 @@ impl TrxApp {
             w,
         );
         if !(caps.can_read("ALC") || caps.can_read("SWR")) && rig.connected && rig.polled {
-            ui.label(RichText::new(self.i18n.t("meters-unsupported")).small().color(theme::TEXT_DIM));
+            ui.label(RichText::new(self.i18n.t("meters-unsupported")).small().color(theme::text_dim()));
         }
     }
 
@@ -637,7 +847,7 @@ impl TrxApp {
             _ => rig_w.unwrap_or(0.0),
         };
 
-        ui.label(RichText::new(i.t("power")).color(theme::TEXT_DIM));
+        ui.label(RichText::new(i.t("power")).color(theme::text_dim()));
         let mut changed = false;
         ui.add_enabled_ui(can_set, |ui| {
             ui.horizontal(|ui| {
@@ -673,13 +883,31 @@ impl TrxApp {
             self.send(RigCommand::SetLevel("RFPOWER".into(), (watts / max_w).clamp(0.0, 1.0)));
         }
 
-        ui.add_space(10.0);
+        ui.add_space(6.0);
         ui.horizontal(|ui| {
-            let size = egui::vec2(110.0, 40.0);
-            ui.add_enabled(false, Button::new(RichText::new(i.t("tune")).strong()).min_size(size))
-                .on_disabled_hover_text(i.t("tune-phase3"));
+            let size = egui::vec2(110.0, 30.0);
+            let tuner = self.settings.active_profile().tune.method == TuneMethod::Tuner;
+            let tuning = self.tune.is_some();
+            let tune_btn = if tuning {
+                Button::new(RichText::new(i.t("tune")).strong().color(theme::TEXT_BRIGHT)).fill(theme::TX)
+            } else {
+                Button::new(RichText::new(i.t("tune")).strong())
+            };
+            let r = ui.add_enabled(running && tuner && (tuning || !rig.ptt), tune_btn.min_size(size));
+            let r = if tuner {
+                r.on_hover_text(i.t("tune-hint"))
+            } else {
+                r.on_disabled_hover_text(i.t("tune-tone-later"))
+            };
+            if r.clicked() {
+                if tuning {
+                    self.finish_tune(true);
+                } else {
+                    self.start_tune(rig);
+                }
+            }
             let ptt_btn = if rig.ptt {
-                Button::new(RichText::new("PTT").strong().color(Color32::WHITE)).fill(theme::TX)
+                Button::new(RichText::new("PTT").strong().color(theme::TEXT_BRIGHT)).fill(theme::TX)
             } else {
                 Button::new(RichText::new("PTT").strong())
             };
@@ -689,26 +917,82 @@ impl TrxApp {
         });
     }
 
-    fn audio(&self, ui: &mut Ui) {
-        let i = &self.i18n;
+    /// Spec chapter 9: volume like pavucontrol (max. 100 %), mute and level meter.
+    fn audio(&mut self, ui: &mut Ui) {
+        let i = self.i18n.clone();
+        let st = self.audio.state();
+        let step = self.settings.active_profile().audio.step.clamp(1, 25) as f32;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(i.t("audio")).color(theme::TEXT_DIM));
-            ui.label(RichText::new(i.t("audio-phase3")).small().color(theme::TEXT_DIM));
-        });
-        ui.add_enabled_ui(false, |ui| {
-            for key in ["audio-in", "audio-out"] {
-                ui.horizontal(|ui| {
-                    ui.add_sized([90.0, 20.0], egui::Label::new(i.t(key)));
-                    let _ = ui.button(" − ");
-                    let mut v = 50.0f32;
-                    ui.spacing_mut().slider_width = (ui.available_width() - 260.0).max(80.0);
-                    ui.add(egui::Slider::new(&mut v, 0.0..=100.0).show_value(false));
-                    let _ = ui.button(" + ");
-                    ui.label(RichText::new("-- %").monospace());
-                    let _ = ui.button(i.t("mute"));
-                });
+            ui.label(RichText::new(i.t("audio")).color(theme::text_dim()));
+            if let Some(e) = &st.error {
+                ui.label(RichText::new(e).small().color(theme::RED));
             }
         });
+        for (dir, key) in [(Direction::Input, "audio-in"), (Direction::Output, "audio-out")] {
+            let ch = st.channel(dir);
+            let usable = st.connected && ch.present && ch.volume.is_some();
+            let actual = ch.volume.unwrap_or(0.0) * 100.0;
+            let mut pct = match self.audio_pending[dir as usize] {
+                Some((v, t)) if t.elapsed() < PENDING_HOLD => v,
+                _ => actual.min(100.0),
+            };
+            let mut changed = false;
+            ui.horizontal(|ui| {
+                ui.add_sized([90.0, 20.0], egui::Label::new(i.t(key)));
+                ui.add_enabled_ui(usable, |ui| {
+                    if ui.button(" − ").clicked() {
+                        pct = (pct - step).max(0.0);
+                        changed = true;
+                    }
+                    ui.spacing_mut().slider_width = (ui.available_width() - 200.0).max(80.0);
+                    let r = ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).step_by(1.0).show_value(false));
+                    changed |= r.changed();
+                    if r.hovered() {
+                        let n = widgets::wheel_notches(ui, &mut self.wheel_accum);
+                        if n != 0 {
+                            pct = (pct + n as f32 * step).clamp(0.0, 100.0);
+                            changed = true;
+                        }
+                    }
+                    if ui.button(" + ").clicked() {
+                        pct = (pct + step).min(100.0);
+                        changed = true;
+                    }
+                    let shown = if changed || self.audio_pending[dir as usize].is_some() { pct } else { actual };
+                    let text = if usable { format!("{shown:>3.0} %") } else { "-- %".into() };
+                    ui.label(RichText::new(text).monospace().size(15.0));
+                    let mute = egui::Button::new(i.t("mute")).selected(ch.muted).frame_when_inactive(true);
+                    if ui.add(mute).clicked() {
+                        self.audio.set_mute(dir, !ch.muted);
+                    }
+                });
+            });
+            if changed {
+                self.audio_pending[dir as usize] = Some((pct, Instant::now()));
+                self.audio.set_volume(dir, pct / 100.0);
+            } else if self.audio_pending[dir as usize].is_some_and(|(_, t)| t.elapsed() >= PENDING_HOLD) {
+                self.audio_pending[dir as usize] = None;
+            }
+
+            ui.horizontal(|ui| {
+                ui.add_space(90.0 + ui.spacing().item_spacing.x - 42.0);
+                let (fraction, text) = level_display(ch.peak, usable);
+                let zones = [
+                    Zone { from: 0.0, color: theme::GREEN },
+                    Zone { from: 0.8, color: theme::YELLOW },
+                    Zone { from: 0.95, color: theme::RED },
+                ];
+                widgets::meter(ui, "", fraction, &text, &zones, (ui.available_width() - 4.0).max(120.0))
+                    .on_hover_text(i.t("audio-level-hint"));
+            });
+            // Spec AU-5: warn if the stored device is missing.
+            if ch.device.is_empty() {
+                ui.label(RichText::new(i.t("audio-not-configured")).small().color(theme::text_dim()));
+            } else if st.connected && !ch.present {
+                ui.label(RichText::new(i.tf("audio-missing", &[("device", &ch.device)])).small().color(theme::ORANGE));
+            }
+            ui.add_space(4.0);
+        }
     }
 
     fn status_bar(&self, ui: &mut Ui, st: &StationStatus, rig: &RigState) {
@@ -725,7 +1009,7 @@ impl TrxApp {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let p = &self.station_profile.rigctld;
-                ui.label(RichText::new(format!("{}:{}", p.listen_address, p.port)).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(format!("{}:{}", p.listen_address, p.port)).small().color(theme::text_dim()));
             });
         });
     }
@@ -838,6 +1122,14 @@ impl TrxApp {
     }
 }
 
+/// The window height is fitted after this many frames (layout has settled).
+const FIT_FRAMES: u8 = 4;
+/// Inner margin of the central panel (egui default), also used below the content.
+const CENTRAL_MARGIN: f32 = 8.0;
+
+/// Callsign of the author, shown below the program name.
+const AUTHOR_CALL: &str = "HB9HBO";
+
 fn indicator_color(i: Indicator) -> Color32 {
     match i {
         Indicator::Grey => theme::GREY,
@@ -850,7 +1142,12 @@ fn indicator_color(i: Indicator) -> Color32 {
 impl eframe::App for TrxApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        ctx.request_repaint_after(Duration::from_millis(100));
+        // Moving level meters: 20 frames per second look fluid; otherwise 10 are enough.
+        let meters_moving = {
+            let a = self.audio.state();
+            a.connected && (a.input.peak > 0.0 || a.output.peak > 0.0)
+        };
+        ctx.request_repaint_after(Duration::from_millis(if meters_moving { 50 } else { 100 }));
         #[cfg(feature = "dev-screenshot")]
         {
             let tab = self.devshot.as_mut().and_then(|s| s.settings_tab.take());
@@ -866,13 +1163,21 @@ impl eframe::App for TrxApp {
             }
         }
         self.poll_log();
+        self.handle_signals(&ctx);
         self.handle_close(&ctx);
 
         let st = self.status.borrow().clone();
         let rig = self.rig.borrow().clone();
         let running = matches!(st, StationStatus::Running { .. }) && rig.rig_responding;
 
+        // Theme: while the settings dialog is open, its draft is shown as preview.
+        match &self.dialog {
+            Some(d) => theme::sync(&ctx, d.ui_preview()),
+            None => theme::sync(&ctx, &self.settings.ui),
+        }
         self.track_zoom(&ctx);
+        self.track_audio_devices();
+        self.track_tune(&rig);
         if !self.first_run {
             self.track_bands(&rig);
             if self.bands_dirty.is_some_and(|t| t.elapsed() > BAND_SAVE_DELAY) {
@@ -886,31 +1191,42 @@ impl eframe::App for TrxApp {
                 ui.add_space(2.0);
             });
             egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui, &st, &rig));
-            egui::CentralPanel::default().show(ui, |ui| {
+            let mut content_bottom = 0.0;
+            let central = egui::CentralPanel::default().show(ui, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     self.display(ui, &rig, running);
-                    ui.add_space(6.0);
-                    self.mode_buttons(ui, &rig, running);
-                    ui.add_space(2.0);
-                    self.band_buttons(ui, &rig, running);
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
+                    // Both groups get the height of the taller one.
+                    let row = self.row_height;
+                    let mut natural = [0.0f32; 2];
                     ui.columns(2, |cols| {
                         theme::group_frame().show(&mut cols[0], |ui| {
                             ui.set_width(ui.available_width());
                             self.meters(ui, &rig);
+                            natural[0] = ui.min_rect().height();
+                            ui.add_space((row - natural[0]).max(0.0));
                         });
                         theme::group_frame().show(&mut cols[1], |ui| {
                             ui.set_width(ui.available_width());
                             self.power_and_tx(ui, &rig, running);
+                            natural[1] = ui.min_rect().height();
+                            ui.add_space((row - natural[1]).max(0.0));
                         });
                     });
+                    let wanted = natural[0].max(natural[1]);
+                    if (wanted - self.row_height).abs() > 0.5 {
+                        self.row_height = wanted;
+                        ui.ctx().request_repaint();
+                    }
                     ui.add_space(6.0);
-                    theme::group_frame().show(ui, |ui| {
+                    let audio = theme::group_frame().show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         self.audio(ui);
                     });
+                    content_bottom = audio.response.rect.bottom();
                 });
             });
+            self.fit_window(&ctx, central.response.rect.bottom(), content_bottom);
             self.log_window(&ctx);
             self.modals(&ctx);
         } else {
