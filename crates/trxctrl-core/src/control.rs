@@ -99,6 +99,10 @@ impl Control {
     // -------------------------------------------------------------------
     // State
 
+    pub fn settings_path(&self) -> &std::path::Path {
+        &self.path
+    }
+
     pub fn settings(&self) -> &Settings {
         &self.settings
     }

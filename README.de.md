@@ -75,6 +75,42 @@ Raspberry Pi), oder mit `trxctrl --tui`. Ohne `Settings.ini` erscheint zuerst di
 
 Diagnosemeldungen der TUI landen in `~/.local/share/TrxCtrl/logs/trxctrl.log`.
 
+Die TUI hat ein eigenes helles und dunkles Farbschema und wählt es nach dem Hintergrund des
+Terminals. Klappt die Erkennung nicht: `TRXCTRL_TUI_THEME=light` bzw. `dark`.
+
+## Web-Oberfläche
+
+Bedienung im Browser, z. B. vom Tablet oder Handy im Shack:
+
+```sh
+trxctrl --web                       # nur Webserver, läuft bis Ctrl+C
+trxctrl --tui --web                 # TUI und Web gleichzeitig
+trxctrl --web-port 8080 --web-all   # nur für diesen Start: anderer Port, aus dem Netzwerk erreichbar
+```
+
+Danach `http://<rechner>:8073/` öffnen. Alle Browser sehen denselben Zustand; Frequenz, Band,
+Mode, VFO, Leistung, Audio, rigctld und Profil sind bedienbar. Die Einstellungen (⚙) entsprechen
+denen der GUI (Profile, Allgemein, rigctld inkl. Modellsuche und Verbindungstest, Audio, Tune,
+Bänder) plus Web-Oberfläche. Werden rigctld-Einstellungen bei laufendem rigctld geändert, bietet
+die Seite einen Neustart an.
+
+Senden und Einstellungen sind aus dem Netzwerk nur mit Passwort möglich, vom Rechner selbst immer.
+Mit „Ohne Passwort: eigenes Netzwerksegment darf senden und einstellen“ (INI `[Web] TrustLocalNetwork`,
+`trxctrl config set --web-trust-lan true`) entfällt die Anmeldung für Geräte im selben Subnetz,
+z. B. im WLAN eines Raspberry Pi – aber nur, solange kein Passwort gesetzt ist. Ein gesetztes
+Passwort gilt für alle; bei einer Passwortänderung verfallen bestehende Anmeldungen.
+
+- Standard ist **nur lokal** (127.0.0.1). Für den Zugriff aus dem Netzwerk:
+  `trxctrl config set --web-local-only false --web-password <passwort>`
+  (oder in der TUI unter Einstellungen → Web-Oberfläche).
+- **Senden (PTT, Tune) und Einstellungen** sind aus dem Netzwerk nur nach Anmeldung mit diesem
+  Passwort möglich; ohne Passwort gar nicht. Vom eigenen Rechner aus ist keine Anmeldung nötig.
+- Bricht die Verbindung eines Browsers ab, der gerade sendet (Tab geschlossen, WLAN weg),
+  schaltet TrxCtrl nach spätestens 4 s auf Empfang.
+- `trxctrl config set --web true` startet die Web-Oberfläche immer mit der TUI.
+  Zusammen mit der GUI ist das noch nicht möglich.
+- Die Verbindung ist unverschlüsselt (HTTP); das Passwort deshalb nur im eigenen Netz verwenden.
+
 Weitere Sprachen: Datei `<code>.ftl` (Vorlage `crates/trxctrl-core/locales/en.ftl`) nach
 `~/.config/TrxCtrl/locales/` legen – sie erscheint dann in der Sprachauswahl.
 
@@ -101,7 +137,7 @@ Bildschirmfoto des Fensters (Entwicklung): `cargo run --features dev-screenshot`
 ## Aufbau
 
 ```
-crates/trxctrl-core/   Kern, von GUI und TUI gemeinsam genutzt
+crates/trxctrl-core/   Kern, von GUI, TUI und Web gemeinsam genutzt
   config.rs            Settings.ini mit Profilen
   bands.rs             Bandplan und Bandspeicher
   serial.rs            Geräteerkennung serielle Ports (Linux: sysfs + udev-Links)
@@ -112,6 +148,7 @@ crates/trxctrl-core/   Kern, von GUI und TUI gemeinsam genutzt
   control.rs           Steuerung unabhängig von der Oberfläche (Station, Audio, Tune, Bandspeicher)
   audio/               Audiogeräte, Lautstärke, Pegelanzeige (PulseAudio/PipeWire)
 crates/trxctrl-tui/    Terminal-Oberfläche (ratatui)
+crates/trxctrl-web/    Web-Oberfläche (axum, WebSocket; Seite in assets/)
 crates/trxctrl-gui/    grafische Oberfläche (egui)
   app.rs               Hauptfenster
   settings.rs          Settings-Dialog, Ersteinrichtung, Profilverwaltung

@@ -1,7 +1,8 @@
 //! TrxCtrl – control panel for rigctld and transceiver audio.
 //!
-//! Without a subcommand the GUI starts (spec S-2). The subcommands are a
-//! command line interface on top of `trxctrl-core`. The TUI follows later.
+//! Without a subcommand the GUI starts (spec S-2), or the TUI when there is
+//! no display. `--web` starts the web interface (alone or with `--tui`).
+//! The subcommands are a command line interface on top of `trxctrl-core`.
 
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
@@ -31,6 +32,15 @@ struct Cli {
     /// Force the terminal interface
     #[arg(long)]
     tui: bool,
+    /// Start the web interface; alone it runs without GUI/TUI until Ctrl+C
+    #[arg(long, conflicts_with = "gui")]
+    web: bool,
+    /// Port of the web interface for this start (implies --web)
+    #[arg(long, value_name = "PORT", conflicts_with = "gui")]
+    web_port: Option<u16>,
+    /// Web interface reachable from the network for this start (implies --web)
+    #[arg(long, conflicts_with = "gui")]
+    web_all: bool,
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -82,6 +92,21 @@ enum ConfigCmd {
         /// stop | keep | ask
         #[arg(long)]
         on_exit: Option<String>,
+        /// Start the web interface together with GUI/TUI
+        #[arg(long)]
+        web: Option<bool>,
+        /// Web interface only reachable from this computer
+        #[arg(long)]
+        web_local_only: Option<bool>,
+        /// Port of the web interface
+        #[arg(long)]
+        web_port: Option<u16>,
+        /// Password for transmitting and settings from the network; "" = none
+        #[arg(long)]
+        web_password: Option<String>,
+        /// Without a password: the own network segment may transmit and change settings
+        #[arg(long)]
+        web_trust_lan: Option<bool>,
     },
 }
 
@@ -166,7 +191,13 @@ struct RigOpts {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let tui = cli.cmd.is_none() && (cli.tui || (!cli.gui && !display_available()));
+    let web = (cli.web || cli.web_port.is_some() || cli.web_all)
+        .then_some(trxctrl_web::WebOptions { port: cli.web_port, all: cli.web_all });
+    if cli.web_port == Some(0) {
+        bail!("--web-port: 1–65535");
+    }
+    let headless_web = cli.cmd.is_none() && web.is_some() && !cli.tui;
+    let tui = cli.cmd.is_none() && !headless_web && (cli.tui || (!cli.gui && !display_available()));
     init_logging(tui);
     let path = match &cli.config {
         Some(p) => p.clone(),
@@ -176,8 +207,12 @@ fn main() -> Result<()> {
     match cli.cmd {
         None => {
             let settings = Settings::load(&path)?;
+            if headless_web {
+                let opts = web.unwrap_or_default();
+                return trxctrl_web::run_headless(path, settings, cli.profile, opts).map_err(|e| anyhow!("web: {e}"));
+            }
             if tui {
-                return trxctrl_tui::run(path, settings, cli.profile).map_err(|e| anyhow!("TUI: {e}"));
+                return trxctrl_tui::run(path, settings, cli.profile, web).map_err(|e| anyhow!("TUI: {e}"));
             }
             trxctrl_gui::run(path, settings, cli.profile).map_err(|e| anyhow!("GUI: {e}"))
         }
@@ -329,6 +364,19 @@ fn cmd_config(path: &std::path::Path, cmd: ConfigCmd) -> Result<()> {
             println!("callsign: {}", if g.callsign.is_empty() { "-" } else { &g.callsign });
             println!("language: {}", g.language);
             println!("on exit:  {}", g.on_exit);
+            let w = &s.web;
+            println!(
+                "web:      {} on {}:{}{}, password {}",
+                if w.enabled { "with GUI/TUI" } else { "only with --web" },
+                w.listen_address(),
+                w.port,
+                if w.local_only { " (local only)" } else { "" },
+                match (w.password.is_empty(), w.trust_segment) {
+                    (false, _) => "set (needed from the network)",
+                    (true, true) => "not set (own network segment may transmit)",
+                    (true, false) => "not set (no transmitting from the network)",
+                },
+            );
             println!("profiles:");
             for p in s.profiles() {
                 let mark = if p.id == s.active_profile().id { "*" } else { " " };
@@ -339,7 +387,7 @@ fn cmd_config(path: &std::path::Path, cmd: ConfigCmd) -> Result<()> {
             }
             Ok(())
         }
-        ConfigCmd::Set { callsign, language, on_exit } => {
+        ConfigCmd::Set { callsign, language, on_exit, web, web_local_only, web_port, web_password, web_trust_lan } => {
             let mut s = load_or_default(path)?;
             if let Some(c) = callsign {
                 s.general.callsign = c.trim().to_ascii_uppercase();
@@ -355,6 +403,24 @@ fn cmd_config(path: &std::path::Path, cmd: ConfigCmd) -> Result<()> {
             }
             if let Some(o) = on_exit {
                 s.general.on_exit = OnExit::from_ini(&o).ok_or_else(|| anyhow!("on-exit: stop | keep | ask"))?;
+            }
+            if let Some(v) = web {
+                s.web.enabled = v;
+            }
+            if let Some(v) = web_local_only {
+                s.web.local_only = v;
+            }
+            if let Some(v) = web_port {
+                if v == 0 {
+                    bail!("web-port: 1–65535");
+                }
+                s.web.port = v;
+            }
+            if let Some(v) = web_password {
+                s.web.password = v.trim().to_string();
+            }
+            if let Some(v) = web_trust_lan {
+                s.web.trust_segment = v;
             }
             save(&s, path)
         }

@@ -35,10 +35,15 @@ enum Field {
     TunePower,
     TuneTimeout,
     TuneRestore,
+    WebEnabled,
+    WebLocalOnly,
+    WebPort,
+    WebPassword,
+    WebTrustSegment,
 }
 
 /// Sections with their fields, in display order.
-const SECTIONS: [(&str, &[Field]); 4] = [
+const SECTIONS: [(&str, &[Field]); 5] = [
     ("tui-section-general", &[Field::Callsign, Field::Language, Field::OnExit]),
     (
         "tab-rigctld",
@@ -55,6 +60,10 @@ const SECTIONS: [(&str, &[Field]); 4] = [
     ),
     ("tab-audio", &[Field::AudioIn, Field::AudioOut]),
     ("tui-section-tune", &[Field::TunePower, Field::TuneTimeout, Field::TuneRestore]),
+    (
+        "tui-section-web",
+        &[Field::WebEnabled, Field::WebLocalOnly, Field::WebPort, Field::WebPassword, Field::WebTrustSegment],
+    ),
 ];
 
 fn all_fields() -> Vec<Field> {
@@ -160,6 +169,11 @@ impl SettingsForm {
             Field::TunePower => "tune-power",
             Field::TuneTimeout => "tune-timeout",
             Field::TuneRestore => "tune-restore",
+            Field::WebEnabled => "web-enabled",
+            Field::WebLocalOnly => "local-only",
+            Field::WebPort => "port",
+            Field::WebPassword => "web-password",
+            Field::WebTrustSegment => "web-trust-segment",
         };
         i.t(key).trim_end_matches(':').to_string()
     }
@@ -211,6 +225,17 @@ impl SettingsForm {
             Field::TunePower => format!("{} W", p.tune.power),
             Field::TuneTimeout => format!("{} s", p.tune.timeout_s),
             Field::TuneRestore => yes_no(p.tune.restore_power),
+            Field::WebEnabled => yes_no(self.draft.web.enabled),
+            Field::WebLocalOnly => yes_no(self.draft.web.local_only),
+            Field::WebTrustSegment => yes_no(self.draft.web.trust_segment),
+            Field::WebPort => self.draft.web.port.to_string(),
+            Field::WebPassword => {
+                if self.draft.web.password.is_empty() {
+                    "–".into()
+                } else {
+                    "••••••".into()
+                }
+            }
         }
     }
 
@@ -236,6 +261,8 @@ impl SettingsForm {
             Field::Port => Some(p.rigctld.port.to_string()),
             Field::TunePower => Some(p.tune.power.to_string()),
             Field::TuneTimeout => Some(p.tune.timeout_s.to_string()),
+            Field::WebPort => Some(self.draft.web.port.to_string()),
+            Field::WebPassword => Some(self.draft.web.password.clone()),
             _ => None,
         }
     }
@@ -257,6 +284,15 @@ impl SettingsForm {
                 self.profile_mut().rigctld.port = v as u16;
             }
             Field::TunePower => self.profile_mut().tune.power = num(1000)?,
+            Field::WebPort => {
+                let v = num(65535)?;
+                if v == 0 {
+                    return Err("1–65535".into());
+                }
+                self.draft.web.port = v as u16;
+            }
+            // Leading/trailing spaces would not survive the INI file.
+            Field::WebPassword => self.draft.web.password = t.to_string(),
             Field::TuneTimeout => {
                 let v = num(TUNE_TIMEOUT_MAX)?;
                 self.profile_mut().tune.timeout_s = v.max(1);
@@ -336,6 +372,13 @@ impl SettingsForm {
     }
 
     fn toggle(&mut self, f: Field) {
+        let web = &mut self.draft.web;
+        match f {
+            Field::WebEnabled => web.enabled = !web.enabled,
+            Field::WebLocalOnly => web.local_only = !web.local_only,
+            Field::WebTrustSegment => web.trust_segment = !web.trust_segment,
+            _ => {}
+        }
         let p = self.profile_mut();
         match f {
             Field::LocalOnly => {
@@ -421,7 +464,15 @@ impl SettingsForm {
             KeyCode::Enter | KeyCode::Char(' ') => {
                 if let Some(t) = self.edit_text(f) {
                     self.editing = Some(t);
-                } else if matches!(f, Field::LocalOnly | Field::Autostart | Field::TuneRestore) {
+                } else if matches!(
+                    f,
+                    Field::LocalOnly
+                        | Field::Autostart
+                        | Field::TuneRestore
+                        | Field::WebEnabled
+                        | Field::WebLocalOnly
+                        | Field::WebTrustSegment
+                ) {
                     self.toggle(f);
                 } else {
                     self.open_picker(i, f);
@@ -434,7 +485,12 @@ impl SettingsForm {
 
     fn change(&mut self, i: &I18n, f: Field, delta: i32) {
         match f {
-            Field::LocalOnly | Field::Autostart | Field::TuneRestore => self.toggle(f),
+            Field::LocalOnly
+            | Field::Autostart
+            | Field::TuneRestore
+            | Field::WebEnabled
+            | Field::WebLocalOnly
+            | Field::WebTrustSegment => self.toggle(f),
             Field::TunePower => {
                 let p = &mut self.profile_mut().tune.power;
                 *p = (*p as i32 + delta).clamp(0, 1000) as u32;

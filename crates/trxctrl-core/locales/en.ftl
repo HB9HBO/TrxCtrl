@@ -213,3 +213,27 @@ tui-section-tune = Tune
 tui-saved = Settings saved
 tui-yes = yes
 tui-no = no
+
+# Web interface
+web-login = Log in
+web-password = Password
+web-login-hint = Transmitting (PTT, tune) and settings are only possible from the network after logging in (or without a password from the own network segment, if allowed).
+web-login-failed = Wrong password
+web-tx-locked = Log in first to transmit
+web-offline = Connection to TrxCtrl lost – reconnecting …
+web-step = Step
+web-khz = kHz
+web-enabled = Start web interface with TUI/GUI
+tui-section-web = Web interface
+web-restart-hint = Changes of address, port and on/off apply from the next start.
+issue-profile-empty = Profile without name
+issue-profile-duplicate = Profile name "{ $name }" is used more than once
+issue-band-empty = Band without name
+issue-band-duplicate = Band name "{ $band }" is used more than once
+issue-band-range = Band { $band }: lower edge must be below upper edge
+issue-band-start = Band { $band }: start frequency outside the band edges
+issue-band-last = Band { $band }: last frequency outside the band edges
+issue-band-overlap = Bands { $a } and { $b } overlap
+web-password-none = empty = no password
+web-trust-segment = Without a password: own network segment may transmit and change settings
+web-trust-segment-hint = E.g. for the Wi-Fi of a Raspberry Pi. If a password is set, it applies to everyone, also in the own segment. No login is ever needed on this computer.

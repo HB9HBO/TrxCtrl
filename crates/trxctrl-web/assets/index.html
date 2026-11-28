@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>TrxCtrl</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="offline" class="banner" hidden></div>
+<div id="restart" class="banner info" hidden><span></span> <button id="restart-btn" class="btn"></button></div>
+
+<header class="bar">
+  <div class="brand"><span class="name">TrxCtrl</span><span class="author">HB9HBO</span></div>
+  <select id="profile" aria-label="Profile"></select>
+  <span id="callsign" class="call"></span>
+  <span class="grow"></span>
+  <span id="led" class="led"></span>
+  <span id="status" class="status"></span>
+  <button id="rigctld" class="btn"></button>
+  <button id="login-btn" class="btn icon" title="Login" hidden>🔒</button>
+  <button id="settings-btn" class="btn icon" title="Settings">⚙</button>
+</header>
+
+<main>
+  <section class="display card">
+    <div class="disp-left">
+      <button id="vfo" class="vfo"></button>
+      <span id="rxtx" class="rxtx">RX</span>
+    </div>
+    <svg id="freq" class="freq" role="img"></svg>
+    <div class="disp-right">
+      <span class="unit">MHz</span>
+      <span id="band" class="band"></span>
+      <span id="mode" class="mode"></span>
+      <span id="tune-mark" class="tune-mark" hidden>TUNE</span>
+    </div>
+  </section>
+
+  <section class="card controls">
+    <div class="steprow">
+      <button class="btn big" data-step="-1">−</button>
+      <select id="step" aria-label="Step">
+        <option value="10">10 Hz</option>
+        <option value="100">100 Hz</option>
+        <option value="1000">1 kHz</option>
+        <option value="10000">10 kHz</option>
+        <option value="100000">100 kHz</option>
+        <option value="1000000">1 MHz</option>
+      </select>
+      <button class="btn big" data-step="1">+</button>
+      <button id="freq-input-btn" class="btn big" title="">⌨</button>
+    </div>
+    <div id="bands" class="grid bands"></div>
+    <div id="modes" class="grid modes"></div>
+  </section>
+
+  <div class="row2">
+    <section class="card meters">
+      <div class="meter" data-m="s"><span class="lbl">S</span><div class="bar"><i></i></div><span class="val"></span></div>
+      <div class="meter" data-m="po"><span class="lbl">PO</span><div class="bar"><i></i></div><span class="val"></span></div>
+      <div class="meter" data-m="alc"><span class="lbl">ALC</span><div class="bar"><i></i></div><span class="val"></span></div>
+      <div class="meter" data-m="swr"><span class="lbl">SWR</span><div class="bar"><i></i></div><span class="val"></span></div>
+    </section>
+
+    <section class="card power">
+      <h2 data-t="power"></h2>
+      <div class="sliderrow">
+        <button class="btn" data-power="-1">−</button>
+        <input id="power" type="range" min="0" max="100" step="1">
+        <button class="btn" data-power="1">+</button>
+        <span id="power-val" class="num">-- W</span>
+      </div>
+      <div class="txrow">
+        <button id="tune" class="btn tx">TUNE</button>
+        <button id="ptt" class="btn tx">PTT</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card audio">
+    <h2 data-t="audio"></h2>
+    <div id="audio-error" class="note err" hidden></div>
+    <div class="chan" data-dir="in">
+      <div class="meter level"><span class="lbl"></span><div class="bar"><i></i></div><span class="val"></span></div>
+      <div class="sliderrow">
+        <span class="lbl" data-t="audio-in"></span>
+        <button class="btn" data-vol="-1">−</button>
+        <input type="range" min="0" max="100" step="1">
+        <button class="btn" data-vol="1">+</button>
+        <span class="num pct">-- %</span>
+        <button class="btn mute" data-t="mute"></button>
+      </div>
+      <div class="note" hidden></div>
+    </div>
+    <div class="chan" data-dir="out">
+      <div class="meter level"><span class="lbl"></span><div class="bar"><i></i></div><span class="val"></span></div>
+      <div class="sliderrow">
+        <span class="lbl" data-t="audio-out"></span>
+        <button class="btn" data-vol="-1">−</button>
+        <input type="range" min="0" max="100" step="1">
+        <button class="btn" data-vol="1">+</button>
+        <span class="num pct">-- %</span>
+        <button class="btn mute" data-t="mute"></button>
+      </div>
+      <div class="note" hidden></div>
+    </div>
+  </section>
+
+  <details class="card log">
+    <summary data-t="log"></summary>
+    <pre id="log"></pre>
+  </details>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+
+<dialog id="login-dlg">
+  <form method="dialog">
+    <h2 data-t="web-login"></h2>
+    <p class="hint" data-t="web-login-hint"></p>
+    <input id="password" type="password" autocomplete="current-password">
+    <p id="login-err" class="note err" hidden></p>
+    <div class="actions">
+      <button value="cancel" class="btn" data-t="button-cancel"></button>
+      <button id="login-ok" value="ok" class="btn primary" data-t="web-login"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="freq-dlg">
+  <form method="dialog">
+    <h2 data-t="freq-input"></h2>
+    <input id="freq-text" inputmode="decimal" autocomplete="off">
+    <p class="hint" data-t="freq-input-hint"></p>
+    <p id="freq-err" class="note err" hidden></p>
+    <div class="actions">
+      <button value="cancel" class="btn" data-t="button-cancel"></button>
+      <button id="freq-ok" value="ok" class="btn primary">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings-dlg" class="wide">
+  <form method="dialog" onsubmit="return false">
+    <h2></h2>
+    <div class="pbar"></div>
+    <div class="tabs stabs">
+      <button type="button" class="tab" data-tab="general" data-key="tab-general"></button>
+      <button type="button" class="tab" data-tab="rigctld" data-key="tab-rigctld"></button>
+      <button type="button" class="tab" data-tab="audio" data-key="tab-audio"></button>
+      <button type="button" class="tab" data-tab="tune" data-key="tab-tune"></button>
+      <button type="button" class="tab" data-tab="bands" data-key="tab-bands"></button>
+    </div>
+    <div class="sbody"></div>
+    <div class="issues"></div>
+    <div class="actions">
+      <button type="button" id="settings-cancel" class="btn" data-t="button-cancel"></button>
+      <button type="button" id="settings-save" class="btn primary" data-t="button-save"></button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

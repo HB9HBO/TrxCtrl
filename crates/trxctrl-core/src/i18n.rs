@@ -54,6 +54,13 @@ impl I18n {
         self.messages.get(key).or_else(|| self.fallback.get(key)).map(String::as_str).unwrap_or(key)
     }
 
+    /// All texts of this language (missing ones in English), e.g. for the web page.
+    pub fn all(&self) -> HashMap<String, String> {
+        let mut m = self.fallback.clone();
+        m.extend(self.messages.iter().map(|(k, v)| (k.clone(), v.clone())));
+        m
+    }
+
     /// Translated text with arguments: `{ $name }` is replaced by the value of `name`.
     pub fn tf(&self, key: &str, args: &[(&str, &str)]) -> String {
         let mut text = self.t(key).to_string();

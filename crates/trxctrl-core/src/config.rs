@@ -10,6 +10,7 @@
 //! [Profile.1.Tune]
 //! [Profile.1.Bands]
 //! [Ui]
+//! [Web]              ; built-in web interface (spec chapter 12)
 //! ```
 //!
 //! Keys that TrxCtrl does not know are preserved when saving.
@@ -53,6 +54,20 @@ macro_rules! ini_enum {
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.write_str(self.as_ini())
+            }
+        }
+
+        // Stored as the same text as in the INI file (web interface).
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(self.as_ini())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let s = String::deserialize(d)?;
+                $name::from_ini(&s).ok_or_else(|| serde::de::Error::custom(format!("invalid value '{s}'")))
             }
         }
     };
@@ -118,7 +133,7 @@ impl Handshake {
 // ---------------------------------------------------------------------------
 // Configuration structures
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct General {
     pub callsign: String,
     /// Language code, e.g. `en`, `de` (see [`crate::i18n`]).
@@ -142,7 +157,7 @@ impl Default for General {
 ///
 /// Serial parameters set to `None` are not passed, so Hamlib uses the
 /// default of the selected rig model.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RigctldConfig {
     /// Path to rigctld; empty = search in `PATH`.
     pub path: String,
@@ -214,7 +229,7 @@ impl Default for RigctldConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AudioConfig {
     /// Capture device (RX audio from the transceiver).
     pub input_device: String,
@@ -230,7 +245,7 @@ impl Default for AudioConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TuneConfig {
     pub method: TuneMethod,
     /// Power in watts while tuning.
@@ -264,7 +279,7 @@ pub const UI_SCALE_MIN: f32 = 0.5;
 pub const UI_SCALE_MAX: f32 = 3.0;
 
 /// A device profile (spec PR-1).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Profile {
     /// Stable id, used in section names.
     pub id: u32,
@@ -290,7 +305,7 @@ impl Profile {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct UiConfig {
     /// Frequency step in Hz if the mouse wheel is not over a digit.
     pub freq_step_default: u64,
@@ -313,13 +328,53 @@ impl Default for UiConfig {
     }
 }
 
+/// Built-in web interface (spec chapter 12).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct WebConfig {
+    /// Start the web server together with the GUI or TUI (WEB-1).
+    pub enabled: bool,
+    /// Only reachable from this computer (WEB-2).
+    pub local_only: bool,
+    pub port: u16,
+    /// Required for transmitting and settings from other computers (WEB-6);
+    /// empty = not allowed from the network, see `trust_segment`.
+    pub password: String,
+    /// Without a password, computers in the same network segment (e.g. the
+    /// Wi-Fi of a Raspberry Pi) may transmit and change settings. A set
+    /// password applies to them as well.
+    #[serde(default)]
+    pub trust_segment: bool,
+}
+
+pub const WEB_PORT_DEFAULT: u16 = 8073;
+
+impl Default for WebConfig {
+    fn default() -> Self {
+        WebConfig {
+            enabled: false,
+            local_only: true,
+            port: WEB_PORT_DEFAULT,
+            password: String::new(),
+            trust_segment: false,
+        }
+    }
+}
+
+impl WebConfig {
+    pub fn listen_address(&self) -> &'static str {
+        if self.local_only { LISTEN_LOCAL } else { LISTEN_ALL }
+    }
+}
+
 /// Complete settings. Always contains at least one profile.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Settings {
     pub general: General,
     profiles: Vec<Profile>,
     pub ui: UiConfig,
+    pub web: WebConfig,
     /// File as loaded, used to preserve unknown keys.
+    #[serde(skip, default = "Ini::new")]
     raw: Ini,
 }
 
@@ -329,6 +384,7 @@ impl Default for Settings {
             general: General::default(),
             profiles: vec![Profile::new(1, "Default")],
             ui: UiConfig::default(),
+            web: WebConfig::default(),
             raw: Ini::new(),
         }
     }
@@ -336,7 +392,7 @@ impl Default for Settings {
 
 impl PartialEq for Settings {
     fn eq(&self, other: &Self) -> bool {
-        self.general == other.general && self.profiles == other.profiles && self.ui == other.ui
+        self.general == other.general && self.profiles == other.profiles && self.ui == other.ui && self.web == other.web
     }
 }
 
@@ -390,6 +446,40 @@ impl fmt::Display for ConfigIssue {
                 write!(f, "profile '{p}': tune timeout must be 1–{TUNE_TIMEOUT_MAX} s")
             }
             ConfigIssue::Band { profile, issue } => write!(f, "profile '{profile}': {issue}"),
+        }
+    }
+}
+
+impl ConfigIssue {
+    /// Saving is refused; a shared port is only a problem if both profiles
+    /// run at the same time.
+    pub fn is_blocking(&self) -> bool {
+        !matches!(self, ConfigIssue::DuplicatePort { .. })
+    }
+
+    /// Translated text for the user.
+    pub fn text(&self, i: &crate::i18n::I18n) -> String {
+        match self {
+            ConfigIssue::InvalidCallsign(c) => i.tf("issue-callsign", &[("callsign", c)]),
+            ConfigIssue::EmptyProfileName(_) => i.t("issue-profile-empty").to_string(),
+            ConfigIssue::DuplicateProfileName(n) => i.tf("issue-profile-duplicate", &[("name", n)]),
+            ConfigIssue::DuplicatePort { port, a, b } => {
+                i.tf("issue-port", &[("port", &port.to_string()), ("a", a), ("b", b)])
+            }
+            ConfigIssue::TuneTimeout(p) => {
+                i.tf("issue-timeout", &[("profile", p), ("max", &TUNE_TIMEOUT_MAX.to_string())])
+            }
+            ConfigIssue::Band { profile, issue } => {
+                let text = match issue {
+                    BandIssue::EmptyName => i.t("issue-band-empty").to_string(),
+                    BandIssue::DuplicateName(n) => i.tf("issue-band-duplicate", &[("band", n)]),
+                    BandIssue::InvalidRange(n) => i.tf("issue-band-range", &[("band", n)]),
+                    BandIssue::StartOutside(n) => i.tf("issue-band-start", &[("band", n)]),
+                    BandIssue::LastOutside(n) => i.tf("issue-band-last", &[("band", n)]),
+                    BandIssue::Overlap(a, b) => i.tf("issue-band-overlap", &[("a", a), ("b", b)]),
+                };
+                format!("{profile}: {text}")
+            }
         }
     }
 }
@@ -453,6 +543,23 @@ impl Settings {
             .iter()
             .find(|p| p.name.eq_ignore_ascii_case(key))
             .or_else(|| key.parse::<u32>().ok().and_then(|id| self.profile(id)))
+    }
+
+    /// Settings edited elsewhere (web interface): check that the structure
+    /// is usable and keep the unknown INI content of `self`.
+    pub fn adopt(&self, mut new: Settings) -> Result<Settings, String> {
+        if new.profiles.is_empty() {
+            return Err("no profile".into());
+        }
+        let mut ids = HashSet::new();
+        if !new.profiles.iter().all(|p| ids.insert(p.id)) {
+            return Err("profile ids not unique".into());
+        }
+        if new.profile(new.general.active_profile).is_none() {
+            new.general.active_profile = new.profiles[0].id;
+        }
+        new.raw = self.raw.clone();
+        Ok(new)
     }
 
     /// The active profile; falls back to the first profile.
@@ -590,7 +697,17 @@ impl Settings {
             display_color: u.enumeration("DisplayColor", DisplayColor::from_ini, du.display_color),
         };
 
-        Settings { general, profiles, ui, raw: ini }
+        let dw = WebConfig::default();
+        let w = Sec(ini.section(Some("Web")));
+        let web = WebConfig {
+            enabled: w.boolean("Enabled", dw.enabled),
+            local_only: w.boolean("LocalOnly", dw.local_only),
+            port: w.parse("Port", dw.port),
+            password: w.string("Password", ""),
+            trust_segment: w.boolean("TrustLocalNetwork", dw.trust_segment),
+        };
+
+        Settings { general, profiles, ui, web, raw: ini }
     }
 
     /// Build the file in a fixed order, then append keys and sections
@@ -615,6 +732,13 @@ impl Settings {
             .set("Scale", format!("{:.2}", self.ui.scale))
             .set("Theme", self.ui.theme.as_ini())
             .set("DisplayColor", self.ui.display_color.as_ini());
+
+        ini.with_section(Some("Web"))
+            .set("Enabled", self.web.enabled.to_string())
+            .set("LocalOnly", self.web.local_only.to_string())
+            .set("Port", self.web.port.to_string())
+            .set("Password", self.web.password.as_str())
+            .set("TrustLocalNetwork", self.web.trust_segment.to_string());
 
         // Preserve unknown content. Skipped: sections of deleted profiles and
         // band sections (bands may have been removed or renamed on purpose).
@@ -815,6 +939,13 @@ mod tests {
         }
         let id = s.add_profile("Dummy").unwrap();
         s.profile_mut(id).unwrap().rigctld.port = 4533;
+        s.web = WebConfig {
+            enabled: true,
+            local_only: false,
+            port: 8080,
+            password: "Geheim#1=x".into(),
+            trust_segment: true,
+        };
         s
     }
 
@@ -828,6 +959,29 @@ mod tests {
         let loaded = Settings::load(&path).unwrap().unwrap();
         assert_eq!(loaded, s);
         assert!(loaded.validate().is_empty(), "{:?}", loaded.validate());
+    }
+
+    /// The web interface sends the settings as JSON and back.
+    #[test]
+    fn json_roundtrip_keeps_unknown_ini_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Settings.ini");
+        sample().save(&path).unwrap();
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        text.push_str("\n[Custom]\nFoo=bar\n");
+        std::fs::write(&path, text).unwrap();
+        let current = Settings::load(&path).unwrap().unwrap();
+
+        let json = serde_json::to_string(&current).unwrap();
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        let adopted = current.adopt(back).unwrap();
+        assert_eq!(adopted, current);
+        adopted.save(&path).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("Foo=bar"));
+
+        let mut broken: Settings = serde_json::from_str(&json).unwrap();
+        broken.profiles.clear();
+        assert!(current.adopt(broken).is_err());
     }
 
     #[test]

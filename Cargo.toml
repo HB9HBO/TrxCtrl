@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/trxctrl-core", "crates/trxctrl-gui", "crates/trxctrl-tui"]
+members = ["crates/trxctrl-core", "crates/trxctrl-gui", "crates/trxctrl-tui", "crates/trxctrl-web"]
 resolver = "3"
 
 [workspace.package]
@@ -26,6 +26,7 @@ repository.workspace = true
 trxctrl-core = { path = "crates/trxctrl-core" }
 trxctrl-gui = { path = "crates/trxctrl-gui" }
 trxctrl-tui = { path = "crates/trxctrl-tui" }
+trxctrl-web = { path = "crates/trxctrl-web" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 tokio = { workspace = true }

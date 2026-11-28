@@ -201,9 +201,9 @@ impl SettingsDialog {
 
             ui.separator();
             for issue in issues.iter().take(4) {
-                ui.label(RichText::new(format!("⚠ {}", issue_text(&i, issue))).color(theme::YELLOW));
+                ui.label(RichText::new(format!("⚠ {}", issue.text(&i))).color(theme::YELLOW));
             }
-            let blocking = issues.iter().any(|x| !matches!(x, ConfigIssue::DuplicatePort { .. }));
+            let blocking = issues.iter().any(ConfigIssue::is_blocking);
             ui.horizontal(|ui| {
                 if ui.add_enabled(!blocking, egui::Button::new(i.t("button-save"))).clicked() {
                     result = DialogResult::Save(Box::new(self.draft.clone()));
@@ -809,18 +809,6 @@ impl SettingsDialog {
 const COMBO_W: f32 = 220.0;
 /// Width of the wide fields (paths, port, model).
 const WIDE_W: f32 = 400.0;
-
-fn issue_text(i: &I18n, issue: &ConfigIssue) -> String {
-    match issue {
-        ConfigIssue::InvalidCallsign(c) => i.tf("issue-callsign", &[("callsign", c)]),
-        ConfigIssue::DuplicatePort { port, a, b } => {
-            i.tf("issue-port", &[("port", &port.to_string()), ("a", a), ("b", b)])
-        }
-        ConfigIssue::TuneTimeout(p) => i.tf("issue-timeout", &[("profile", p), ("max", &TUNE_TIMEOUT_MAX.to_string())]),
-        // The remaining checks are rare; the English text from the core is good enough.
-        other => other.to_string(),
-    }
-}
 
 fn ptt_label(i: &I18n, t: PttType) -> &str {
     match t {

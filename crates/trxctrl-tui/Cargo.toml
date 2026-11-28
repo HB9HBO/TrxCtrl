@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 trxctrl-core = { path = "../trxctrl-core" }
+trxctrl-web = { path = "../trxctrl-web" }
 ratatui = "0.30"
 tokio = { workspace = true }
 tracing = { workspace = true }

@@ -21,6 +21,20 @@ pub enum Mode {
     Other(String),
 }
 
+/// Stored with its Hamlib name, as in the INI file.
+impl serde::Serialize for Mode {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.hamlib())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Mode {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = <String as serde::Deserialize>::deserialize(d)?;
+        Ok(Mode::from_hamlib(&s))
+    }
+}
+
 impl Mode {
     /// Modes shown by default in the user interface.
     pub const MAIN: [Mode; 4] = [Mode::Usb, Mode::Lsb, Mode::PktUsb, Mode::PktLsb];

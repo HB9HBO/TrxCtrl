@@ -176,7 +176,39 @@ force one of them).
 | L | larger log | S | settings |
 | Q / Ctrl+C | quit | | |
 
-Diagnostics of the TUI go to `~/.local/share/TrxCtrl/logs/trxctrl.log`.
+Diagnostics of the TUI go to `~/.local/share/TrxCtrl/logs/trxctrl.log`. The TUI has its own
+light and dark colour scheme, chosen from the terminal background (`TRXCTRL_TUI_THEME=light|dark`
+overrides it).
+
+### Web interface
+
+```sh
+trxctrl --web                       # web server only, runs until Ctrl+C
+trxctrl --tui --web                 # TUI and web together
+trxctrl --web-port 8080 --web-all   # this start only: other port, reachable from the network
+```
+
+Then open `http://<computer>:8073/`. All browsers see the same state; frequency, band, mode,
+VFO, power, audio, rigctld and profile can be operated. The settings (⚙) are the same as in the
+GUI (profiles, general, rigctld with model search and connection test, audio, tune, bands) plus
+the web interface. If rigctld settings change while rigctld runs, the page offers a restart.
+
+Transmitting and settings need the password from the network, never on this computer itself.
+With "Without a password: own network segment may transmit and change settings" (INI
+`[Web] TrustLocalNetwork`, `trxctrl config set --web-trust-lan true`) devices in the same subnet,
+e.g. the Wi-Fi of a Raspberry Pi, need no login – but only while no password is set. A set
+password applies to everyone; changing it ends existing logins.
+
+- Default is **local only** (127.0.0.1). For access from the network:
+  `trxctrl config set --web-local-only false --web-password <password>`
+  (or in the TUI under Settings → Web interface).
+- **Transmitting (PTT, tune) and settings** from the network need a login with this password;
+  without a password they are not possible at all. No login is needed on this computer.
+- If the connection of a browser that is transmitting breaks (tab closed, Wi-Fi gone),
+  TrxCtrl switches back to receive within 4 s.
+- `trxctrl config set --web true` always starts the web interface with the TUI.
+  Together with the GUI this is not possible yet.
+- The connection is not encrypted (HTTP); use the password only in your own network.
 
 ```sh
 trxctrl run                     # start rigctld (or attach), live view, Ctrl+C ends
@@ -217,6 +249,7 @@ crates/trxctrl-core/   core shared by GUI and TUI
   locales/             language files
 crates/trxctrl-gui/    graphical user interface (egui/eframe)
 crates/trxctrl-tui/    terminal user interface (ratatui)
+crates/trxctrl-web/    web interface (axum, WebSocket; page in assets/)
 src/main.rs            entry point: GUI, TUI or command line
 ```
 

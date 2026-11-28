@@ -29,6 +29,7 @@ use trxctrl_core::{Mode, RigState, Settings, StationStatus};
 
 use settings::{FormResult, SettingsForm};
 use theme::Palette;
+use trxctrl_web::{WebOptions, WebServer};
 
 /// Optimistic values are shown this long before the rig's value takes over.
 const PENDING_HOLD: Duration = Duration::from_millis(1500);
@@ -38,11 +39,18 @@ const MAX_DIGIT: u32 = 8;
 const MESSAGE_TIME: Duration = Duration::from_secs(6);
 
 /// Start the TUI. `settings` is `None` on first start (spec S-1, S-4).
-pub fn run(path: PathBuf, settings: Option<Settings>, profile: Option<String>) -> Result<(), String> {
+/// `web`: also start the web interface with these options (otherwise only
+/// if enabled in the settings).
+pub fn run(
+    path: PathBuf,
+    settings: Option<Settings>,
+    profile: Option<String>,
+    web: Option<WebOptions>,
+) -> Result<(), String> {
     let mut terminal = ratatui::init();
     // Before the first event poll, so the terminal's answer is not read as keys.
     let pal = Palette::detect();
-    let result = run_inner(&mut terminal, pal, path, settings, profile);
+    let result = run_inner(&mut terminal, pal, path, settings, profile, web);
     ratatui::restore();
     result
 }
@@ -53,6 +61,7 @@ fn run_inner(
     path: PathBuf,
     settings: Option<Settings>,
     profile: Option<String>,
+    web: Option<WebOptions>,
 ) -> Result<(), String> {
     let settings = match settings {
         Some(s) => s,
@@ -67,6 +76,16 @@ fn run_inner(
     let control = Control::new(path, settings, profile.as_deref())?;
     let signals = watch_signals(&control);
     let mut app = App::new(control, signals, pal);
+    let web = web.or(app.ctl.settings().web.enabled.then(WebOptions::default));
+    if let Some(opts) = web {
+        match WebServer::start(&app.ctl, opts) {
+            Ok(w) => {
+                app.info(format!("Web: http://{}/", w.address()));
+                app.web = Some(w);
+            }
+            Err(e) => app.error(e),
+        }
+    }
     app.run(terminal)
 }
 
@@ -210,6 +229,7 @@ struct App {
     pending_volume: [Option<(f32, Instant)>; 2],
     signals: Arc<AtomicU32>,
     signals_seen: u32,
+    web: Option<WebServer>,
     quit: bool,
     pal: Palette,
 }
@@ -232,6 +252,7 @@ impl App {
             pending_volume: [None; 2],
             signals,
             signals_seen: 0,
+            web: None,
             quit: false,
         }
     }
@@ -240,10 +261,20 @@ impl App {
         while !self.quit {
             self.ctl.tick();
             for n in self.ctl.take_notices() {
+                if let Some(w) = &mut self.web {
+                    w.notice(&n);
+                }
                 match n {
                     Notice::TuneTimedOut => self.error(self.i18n.t("tune-timed-out").to_string()),
                     Notice::SaveFailed(e) => self.error(e),
                 }
+            }
+            if let Some(w) = &mut self.web {
+                w.tick(&mut self.ctl);
+            }
+            // The language may have been changed in the browser.
+            if self.ctl.settings().general.language != self.i18n.code() {
+                self.i18n = I18n::new(&self.ctl.settings().general.language);
             }
             self.handle_signals();
             if self.quit {
@@ -583,11 +614,18 @@ impl App {
                 FormResult::Cancel => None,
                 FormResult::Save(s) => {
                     let lang_changed = s.general.language != self.ctl.settings().general.language;
+                    let old_web = &self.ctl.settings().web;
+                    let web_changed = (s.web.enabled, s.web.local_only, s.web.port)
+                        != (old_web.enabled, old_web.local_only, old_web.port);
                     self.ctl.apply_settings(*s);
                     if lang_changed {
                         self.i18n = I18n::new(&self.ctl.settings().general.language);
                     }
-                    self.info(self.i18n.t("tui-saved").to_string());
+                    let mut text = self.i18n.t("tui-saved").to_string();
+                    if web_changed {
+                        text = format!("{text} – {}", self.i18n.t("web-restart-hint"));
+                    }
+                    self.info(text);
                     if self.ctl.rigctld_settings_changed() && self.ctl.owns_rigctld() {
                         keep(Popup::ConfirmRestart)
                     } else {

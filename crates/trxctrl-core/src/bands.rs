@@ -5,7 +5,7 @@ use std::fmt;
 use crate::freq::format_freq;
 use crate::mode::Mode;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Band {
     /// Label of the band button, e.g. `20m`.
     pub name: String,
@@ -23,7 +23,7 @@ pub struct Band {
     pub last: Option<BandMemory>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BandMemory {
     pub freq: u64,
     pub mode: Mode,
