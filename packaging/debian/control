@@ -17,3 +17,20 @@ Description: control panel for rigctld (Hamlib) and transceiver audio levels
  sound device (PulseAudio/PipeWire). Besides the graphical interface it
  offers a terminal interface (e.g. via SSH) and a web interface for
  browsers. Other programs such as Pat or data2g can use the same rigctld.
+
+Package: trxctrl-headless
+Architecture: amd64
+Depends: ${shlibs:Depends}
+Recommends: libhamlib-utils, pipewire-pulse | pulseaudio
+Conflicts: trxctrl
+Replaces: trxctrl
+Provides: trxctrl
+Description: control panel for rigctld (Hamlib) – without graphical interface
+ TrxCtrl starts and supervises rigctld, shows frequency, mode and meters of
+ the transceiver and gives quick access to bands, power, tuner and PTT.
+ It also controls the volume and shows the levels of the transceiver's USB
+ sound device (PulseAudio/PipeWire).
+ .
+ This variant has no graphical interface and needs no graphics libraries,
+ e.g. for a Raspberry Pi without desktop: terminal interface (also via SSH),
+ web interface for browsers and command line. Package trxctrl has the GUI.

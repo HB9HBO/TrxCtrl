@@ -9,7 +9,7 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 
 ![TrxCtrl main window](docs/screenshot.png)
 
-> **Status: early development (version 0.4.0; phases 1–5 of 6 done except tuning with an audio tone).** Core, rig control, the graphical user
+> **Status: early development (version 0.4.1; phases 1–5 of 6 done except tuning with an audio tone).** Core, rig control, the graphical user
 > interface, terminal interface (TUI), web interface, audio levels and tuning with the internal tuner work. Tested with a
 > Yaesu FTDX-10 on Linux. The detailed specification (German) is in
 > [SPEZIFIKATION.md](SPEZIFIKATION.md), a German README in [README.de.md](README.de.md).
@@ -59,13 +59,18 @@ Download the `.deb` package from the
 (`_amd64.deb` for PCs, `_arm64.deb` for a Raspberry Pi 4/5 with the current 64-bit Raspberry Pi OS):
 
 ```sh
-sudo apt install ./trxctrl_0.4.0-1_amd64.deb
+sudo apt install ./trxctrl_0.4.1-1_amd64.deb
 sudo usermod -aG dialout $USER    # access to serial ports, then log in again
 ```
 
+Without a desktop (e.g. Raspberry Pi OS Lite, servers) take the package `trxctrl-headless_…`.
+It has no graphical interface and therefore needs no graphics libraries; TUI, web interface and
+command line are the same. The two packages replace each other.
+
 `apt` also installs Hamlib (`libhamlib-utils`, provides `rigctld`). TrxCtrl then appears in
 the application menu (category *Ham Radio*). To build the package yourself:
-`packaging/build-deb.sh`. Releases are built by GitHub Actions
+`packaging/build-deb.sh` (without GUI: `--headless`; just the program:
+`cargo build --release --no-default-features`). Releases are built by GitHub Actions
 (`.github/workflows/release.yml`) when a tag `v*` is pushed.
 
 ## Requirements

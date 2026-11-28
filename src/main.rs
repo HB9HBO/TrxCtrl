@@ -2,6 +2,8 @@
 //!
 //! Without a subcommand the GUI starts (spec S-2), or the TUI when there is
 //! no display. `--web` starts the web interface (alone or with `--tui`).
+//! Built without the feature "gui" (headless package), the TUI takes the
+//! place of the GUI.
 //! The subcommands are a command line interface on top of `trxctrl-core`.
 
 use std::io::{IsTerminal, Write};
@@ -196,6 +198,9 @@ fn main() -> Result<()> {
     if cli.web_port == Some(0) {
         bail!("--web-port: 1–65535");
     }
+    if cli.gui && !cfg!(feature = "gui") {
+        bail!("this build of TrxCtrl has no graphical interface (headless package): use --tui or --web");
+    }
     let headless_web = cli.cmd.is_none() && web.is_some() && !cli.tui;
     let tui = cli.cmd.is_none() && !headless_web && (cli.tui || (!cli.gui && !display_available()));
     init_logging(tui);
@@ -214,7 +219,7 @@ fn main() -> Result<()> {
             if tui {
                 return trxctrl_tui::run(path, settings, cli.profile, web).map_err(|e| anyhow!("TUI: {e}"));
             }
-            trxctrl_gui::run(path, settings, cli.profile).map_err(|e| anyhow!("GUI: {e}"))
+            run_gui(path, settings, cli.profile)
         }
         Some(Cmd::Ports) => cmd_ports(&path),
         Some(Cmd::Models { filter }) => cmd_models(&path, &filter.join(" ")),
@@ -273,9 +278,22 @@ fn init_logging(tui: bool) {
     }
 }
 
+#[cfg(feature = "gui")]
+fn run_gui(path: PathBuf, settings: Option<Settings>, profile: Option<String>) -> Result<()> {
+    trxctrl_gui::run(path, settings, profile).map_err(|e| anyhow!("GUI: {e}"))
+}
+
+#[cfg(not(feature = "gui"))]
+fn run_gui(_: PathBuf, _: Option<Settings>, _: Option<String>) -> Result<()> {
+    unreachable!("without the GUI the TUI starts")
+}
+
 /// Spec S-2: on Linux a display needs DISPLAY or WAYLAND_DISPLAY.
+/// Without the GUI built in, there is never one to use.
 fn display_available() -> bool {
-    if cfg!(target_os = "linux") {
+    if !cfg!(feature = "gui") {
+        false
+    } else if cfg!(target_os = "linux") {
         ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()))
     } else {
         true

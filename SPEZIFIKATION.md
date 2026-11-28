@@ -80,7 +80,7 @@ Beide Oberflächen sind nur Frontends auf denselben Kern. Der Kern stellt einen 
 | ID | Anforderung |
 |---|---|
 | S-1 | Ist keine Konfigurationsdatei vorhanden, öffnet sich beim Start der Settings-Dialog zur Ersteinrichtung. Erst nach „Speichern“ erscheint das Hauptfenster. |
-| S-2 | GUI ist Standard. Die TUI startet automatisch, wenn keine Anzeige verfügbar ist (Linux: weder `DISPLAY` noch `WAYLAND_DISPLAY` gesetzt). |
+| S-2 | GUI ist Standard. Die TUI startet automatisch, wenn keine Anzeige verfügbar ist (Linux: weder `DISPLAY` noch `WAYLAND_DISPLAY` gesetzt). Ohne Feature `gui` gebaut (Paket `trxctrl-headless`, ohne Grafikbibliotheken) startet immer die TUI; `--gui` meldet einen Fehler. |
 | S-3 | Kommandozeilen-Optionen: `--tui` (TUI erzwingen), `--gui` (GUI erzwingen), `--config <Pfad>` (alternative Konfigurationsdatei). |
 | S-4 | Ersteinrichtung in der TUI: geführter Dialog mit den Pflichtfeldern (rigctld-Pfad, Modell, Port, Baudrate, Audiogerät, Rufzeichen, Sprache). |
 | S-5 | Optional (Setting): rigctld beim Programmstart automatisch starten. |

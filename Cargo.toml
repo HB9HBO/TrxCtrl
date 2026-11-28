@@ -3,7 +3,7 @@ members = ["crates/trxctrl-core", "crates/trxctrl-gui", "crates/trxctrl-tui", "c
 resolver = "3"
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.85"
 license = "GPL-3.0-or-later"
@@ -24,7 +24,7 @@ repository.workspace = true
 
 [dependencies]
 trxctrl-core = { path = "crates/trxctrl-core" }
-trxctrl-gui = { path = "crates/trxctrl-gui" }
+trxctrl-gui = { path = "crates/trxctrl-gui", optional = true }
 trxctrl-tui = { path = "crates/trxctrl-tui" }
 trxctrl-web = { path = "crates/trxctrl-web" }
 anyhow = "1"
@@ -34,4 +34,8 @@ tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [features]
-dev-screenshot = ["trxctrl-gui/dev-screenshot"]
+# Without "gui" (cargo build --no-default-features) the binary needs no
+# graphics libraries: TUI, web interface and command line only.
+default = ["gui"]
+gui = ["dep:trxctrl-gui"]
+dev-screenshot = ["gui", "trxctrl-gui/dev-screenshot"]

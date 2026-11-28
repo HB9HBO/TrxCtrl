@@ -1,5 +1,6 @@
 # Release: on a tag v*, build the Debian packages for Debian 13 (amd64) and
-# Raspberry Pi OS / Debian 13 (arm64) and attach them to the GitHub release.
+# Raspberry Pi OS / Debian 13 (arm64), each with GUI (trxctrl) and without
+# (trxctrl-headless), and attach them to the GitHub release.
 # "Run workflow" by hand only builds the packages (downloadable artifacts),
 # no release.
 name: Release
@@ -41,16 +42,16 @@ jobs:
         run: cargo test --workspace --locked
       - name: Package
         run: |
-          deb=$(packaging/build-deb.sh | tail -n1)
-          dpkg-deb -I "$deb"
-          (cd "$(dirname "$deb")" && sha256sum "$(basename "$deb")" > "$(basename "$deb").sha256")
-          echo "DEB=$deb" >> "$GITHUB_ENV"
+          for variant in "" --headless; do
+            deb=$(packaging/build-deb.sh $variant | tail -n1)
+            dpkg-deb -I "$deb"
+            (cd "$(dirname "$deb")" && sha256sum "$(basename "$deb")" > "$(basename "$deb").sha256")
+            mkdir -p dist && cp "$deb" "$deb.sha256" dist/
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: deb-${{ matrix.arch }}
-          path: |
-            ${{ env.DEB }}
-            ${{ env.DEB }}.sha256
+          path: dist/
           if-no-files-found: error
 
   release:
