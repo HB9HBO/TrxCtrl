@@ -122,6 +122,11 @@ pub struct TrxApp {
     devshot: Option<crate::devshot::DevShot>,
 }
 
+/// Spec BW-2: only VFO A is stored in the band memory.
+fn on_vfo_a(rig: &RigState) -> bool {
+    rig.vfo.as_deref().is_none_or(|v| v.contains('A') || v.eq_ignore_ascii_case("Main"))
+}
+
 /// Count termination signals and wake the GUI; replaces the default action
 /// (end the process at once), so rigctld is handled as configured.
 fn watch_signals(rt: &tokio::runtime::Runtime, ctx: &egui::Context) -> Arc<AtomicU32> {
@@ -405,8 +410,7 @@ impl TrxApp {
         if !rig.rig_responding || rig.ptt {
             return;
         }
-        let vfo_a = rig.vfo.as_deref().is_none_or(|v| v.contains('A') || v.eq_ignore_ascii_case("Main"));
-        if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), vfo_a) {
+        if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), on_vfo_a(rig)) {
             if bands::remember(&mut self.settings.active_profile_mut().bands, f, m) {
                 self.bands_dirty = Some(Instant::now());
             }
@@ -772,7 +776,8 @@ impl TrxApp {
 
     /// Spec BW-3: save the band we leave, then recall the target band.
     fn select_band(&mut self, idx: usize, rig: &RigState) {
-        if let (Some(f), Some(m)) = (rig.freq, rig.mode.as_ref()) {
+        // Spec BW-2/BW-3: save the band being left, but only from VFO A.
+        if let (Some(f), Some(m), true) = (rig.freq, rig.mode.as_ref(), on_vfo_a(rig)) {
             if bands::remember(&mut self.settings.active_profile_mut().bands, f, m) {
                 self.bands_dirty = Some(Instant::now());
             }

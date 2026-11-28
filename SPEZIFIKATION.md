@@ -1,9 +1,10 @@
 # TrxCtrl – Spezifikation
 
-Version 0.5 · Stand 2026-11-27 · Status: Entwurf
+Version 0.6 · Stand 2026-11-28 · Status: Entwurf
 
 Änderungen 0.2: Geräteprofile (Kap. 4.3, 5.0), Bandtasten mit letzter Einstellung und Konfiguration (H-3, Kap. 5.5, Kap. 8.2), Audiopegel max. 100 %.
 Änderungen 0.3: Eindeutige Geräteerkennung für serielle Ports und Audiogeräte (Kap. 5.6), Bandspeicher nur VFO A, parallele Profile offen gelassen.
+Änderungen 0.6: Phase 4 als erledigt markiert (mit Phase 2/3 umgesetzt).
 Änderungen 0.5: Web-Oberfläche für Phase 5 (Kap. 12); Kapitel ab 12 neu nummeriert.
 Änderungen 0.4: Phase 1 umgesetzt; FTDX-10 = Hamlib-Modell 1042; G-2 präzisiert (by-id nur bei eindeutigem Gerät); serielle Parameter optional (Hamlib-Standard des Modells).
 
@@ -466,7 +467,7 @@ Zusätzliches Frontend im Browser, z. B. für Bedienung vom Tablet oder Handy im
 | 1 ✅ | Workspace, Config mit Profilen (Laden/Speichern/Defaults), rigctld starten/stoppen, Status, TCP-Client, Frequenz/Mode lesen und setzen – getestet mit Dummy-Rig und FTDX-10. Zum Testen: Kommandozeilenprogramm `trxctrl` (siehe README). |
 | 2 ✅ | GUI-Hauptfenster (Frequenz mit Mausrad, Mode, Leistung, Messanzeigen, Profilauswahl), Settings-Dialog inkl. Ersteinrichtung und Profilverwaltung, i18n en/de |
 | 3 🔄 | Audio-Backend Linux (Geräte, Pegel wie pavucontrol, Pegelanzeige) ✅, Tune über internen Tuner ✅, Tune per Audioton mit allen Sicherheitsregeln (offen) |
-| 4 | Bandtasten mit letzter Einstellung, Reiter „Bänder“, VFO A/B, PTT-Button, Log-Fenster |
+| 4 ✅ | Bandauswahl mit letzter Einstellung (Auswahlliste in der Anzeige), Reiter „Bänder“ mit IARU-Regionen, VFO A/B, PTT-Button, Log-Fenster – bereits mit Phase 2/3 umgesetzt |
 | 5 | TUI-Frontend (Kap. 11), Web-Oberfläche (Kap. 12), Feinschliff |
 | 6 | Portierung macOS und Windows (Audio-Backends, Pfade, Prozessverwaltung) |
 

@@ -9,7 +9,7 @@ gives quick access to bands, power and PTT. Other programs such as Pat (Winlink)
 
 ![TrxCtrl main window](docs/screenshot.png)
 
-> **Status: early development (phase 3 of 6, version 0.3.0).** Core, rig control, the graphical user
+> **Status: early development (version 0.3.0; phases 1–4 of 6 done except tuning with an audio tone).** Core, rig control, the graphical user
 > interface, audio levels and tuning with the internal tuner work. Tested with a
 > Yaesu FTDX-10 on Linux. The detailed specification (German) is in
 > [SPEZIFIKATION.md](SPEZIFIKATION.md), a German README in [README.de.md](README.de.md).
