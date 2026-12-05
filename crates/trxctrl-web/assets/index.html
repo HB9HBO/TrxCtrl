@@ -31,29 +31,13 @@
     </div>
     <svg id="freq" class="freq" role="img"></svg>
     <div class="disp-right">
-      <span class="unit">MHz</span>
-      <span id="band" class="band"></span>
-      <span id="mode" class="mode"></span>
+      <!-- Click: enter the frequency; the digits themselves change by wheel or tap. -->
+      <button id="freq-input-btn" type="button" class="sel unit">MHz</button>
+      <!-- Band and mode are selected by clicking on their display, like in the GUI. -->
+      <button id="band" type="button" class="sel band" aria-haspopup="menu"></button>
+      <button id="mode" type="button" class="sel mode" aria-haspopup="menu"></button>
       <span id="tune-mark" class="tune-mark" hidden>TUNE</span>
     </div>
-  </section>
-
-  <section class="card controls">
-    <div class="steprow">
-      <button class="btn big" data-step="-1">−</button>
-      <select id="step" aria-label="Step">
-        <option value="10">10 Hz</option>
-        <option value="100">100 Hz</option>
-        <option value="1000">1 kHz</option>
-        <option value="10000">10 kHz</option>
-        <option value="100000">100 kHz</option>
-        <option value="1000000">1 MHz</option>
-      </select>
-      <button class="btn big" data-step="1">+</button>
-      <button id="freq-input-btn" class="btn big" title="">⌨</button>
-    </div>
-    <div id="bands" class="grid bands"></div>
-    <div id="modes" class="grid modes"></div>
   </section>
 
   <div class="row2">
@@ -162,6 +146,7 @@
   </form>
 </dialog>
 
+<div id="menu" class="menu" role="menu" hidden></div>
 <script src="app.js"></script>
 <script src="settings.js"></script>
 </body>

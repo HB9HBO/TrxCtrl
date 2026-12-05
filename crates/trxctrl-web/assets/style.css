@@ -88,22 +88,34 @@ main { max-width: 1100px; margin: 0 auto; padding: 12px 16px; display: flex; fle
 .freq .d:hover .hit { fill: color-mix(in srgb, var(--d-accent) 10%, transparent); }
 .freq .d:hover .mark { stroke: var(--d-accent); }
 .unit { color: var(--d-text); font-size: 15px; }
+/* Band and mode in the display: buttons that open the selection menu. */
+.sel {
+  background: none; border: 1px solid transparent; border-radius: 4px; font-family: inherit;
+  padding: 0 6px; margin-left: -7px; line-height: 1.25; cursor: pointer; text-align: left;
+}
+.sel::after { content: " ▾"; font-size: .6em; color: var(--d-text); vertical-align: middle; }
+.sel:hover:not(:disabled), .sel[aria-expanded] { border-color: var(--d-border); background: color-mix(in srgb, var(--d-accent) 10%, transparent); }
+.sel:disabled { cursor: default; opacity: .55; }
+.sel:disabled::after { visibility: hidden; }
 .band { color: var(--d-digits); font-size: 20px; min-height: 1.2em; }
 .band.oob { color: var(--orange); }
 .mode { color: var(--d-accent); font-size: 20px; }
+.menu {
+  position: fixed; z-index: 50; display: grid; gap: 4px; padding: 6px;
+  grid-template-columns: repeat(var(--cols, 3), minmax(76px, 1fr));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / .35);
+  max-height: calc(100vh - 16px); max-width: calc(100vw - 16px); overflow-y: auto;
+}
+.menu[hidden] { display: none; }
+.menu .btn { padding: 0 8px; white-space: nowrap; }
+.menu .sep { grid-column: 1 / -1; height: 1px; background: var(--line); margin: 2px 0; }
 .tune-mark { color: var(--red); font-weight: 700; }
 @media (max-width: 560px) {
   .display { flex-wrap: wrap; gap: 8px 14px; padding: 10px 12px; }
   .disp-left, .disp-right { flex-direction: row; align-items: center; gap: 12px; }
   .freq { order: 3; width: 100%; height: auto; }
 }
-
-/* Controls */
-.controls { display: flex; flex-direction: column; gap: 10px; }
-.steprow { display: flex; gap: 8px; }
-.steprow select { flex: 1; max-width: 160px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
-.grid .btn { padding: 0 4px; }
 
 /* Meters */
 .meters { display: flex; flex-direction: column; gap: 8px; justify-content: center; }

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use trxctrl_core::Mode;
 use trxctrl_core::audio::ChannelState;
 use trxctrl_core::config::TUNE_TIMEOUT_MAX;
+use trxctrl_core::freq::format_freq;
 use trxctrl_core::control::{Control, status_text};
 use trxctrl_core::i18n::I18n;
 use trxctrl_core::meter::{peak_level, s_meter_fraction, s_meter_text, swr_fraction};
@@ -20,7 +21,12 @@ pub fn config(ctl: &Control, i: &I18n) -> String {
     let bands: Vec<Value> = p
         .bands
         .iter()
-        .map(|b| json!({"name": b.name, "enabled": b.enabled, "lower": b.lower, "upper": b.upper, "start": b.start_freq}))
+        .map(|b| {
+            // Shown on hover in the band menu, like in the GUI.
+            let (f, m) = b.recall();
+            json!({"name": b.name, "enabled": b.enabled, "lower": b.lower, "upper": b.upper, "start": b.start_freq,
+                   "recall": format!("{} {}", format_freq(f), m)})
+        })
         .collect();
     let profiles: Vec<Value> = s.profiles().iter().map(|p| json!({"id": p.id, "name": p.name})).collect();
     json!({
@@ -30,6 +36,8 @@ pub fn config(ctl: &Control, i: &I18n) -> String {
         "display": s.ui.display_color.as_ini(),
         "strings": strings,
         "modes": modes,
+        // The menu separates the main modes from the others.
+        "modesMain": Mode::MAIN.len(),
         "bands": bands,
         "profiles": profiles,
         "profile": p.id,

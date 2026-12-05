@@ -218,6 +218,7 @@ tui-no = no
 web-login = Log in
 web-password = Password
 web-login-hint = Transmitting (PTT, tune) and settings are only possible from the network after logging in (or without a password from the own network segment, if allowed).
+web-freq-hint = Mouse wheel or a tap on the upper/lower half of a digit changes exactly that digit. "MHz" = enter the frequency, ↑/↓ = default step.
 web-login-failed = Wrong password
 web-tx-locked = Log in first to transmit
 web-offline = Connection to TrxCtrl lost – reconnecting …

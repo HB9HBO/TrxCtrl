@@ -96,7 +96,7 @@ function renderConfig() {
   document.documentElement.dataset.display = cfg.display;
   $$("[data-t]").forEach((e) => (e.textContent = t(e.dataset.t)));
   $("#callsign").textContent = cfg.callsign;
-  $("#freq-input-btn").title = t("freq-input");
+  $("#freq-input-btn").title = t("freq-input").replace(/:\s*$/, "");
   $("#vfo").title = t("vfo-switch");
   $("#tune").title = t("tune-hint");
   $("#ptt").title = t("ptt-hint");
@@ -111,25 +111,6 @@ function renderConfig() {
   }
   prof.value = cfg.profile;
 
-  const bands = $("#bands");
-  const bkey = JSON.stringify(cfg.bands.map((b) => [b.name, b.enabled]));
-  if (bands.dataset.key !== bkey) {
-    bands.dataset.key = bkey;
-    bands.replaceChildren(...cfg.bands.flatMap((b, i) =>
-      b.enabled ? [el("button", { className: "btn", onclick: () => send({ c: "band", idx: i }), dataset: { idx: i } }, b.name)] : []));
-  }
-  const modes = $("#modes");
-  if (modes.dataset.key !== cfg.modes.join()) {
-    modes.dataset.key = cfg.modes.join();
-    modes.replaceChildren(...cfg.modes.map((m) =>
-      el("button", { className: "btn", onclick: () => send({ c: "mode", mode: m }), dataset: { mode: m } }, m)));
-  }
-  const step = $("#step");
-  if (!step.dataset.init) {
-    step.dataset.init = "1";
-    const s = String(cfg.freqStep);
-    if ([...step.options].some((o) => o.value === s)) step.value = s;
-  }
 }
 
 // ---------------------------------------------------------------- state
@@ -221,10 +202,10 @@ function renderState() {
   renderFreq();
   const band = $("#band");
   const b = st.band != null && cfg.bands[st.band];
-  band.textContent = b ? b.name : st.oob ? "OOB" : "";
-  band.title = st.oob ? t("out-of-band") : "";
+  band.textContent = b ? b.name : st.oob ? "OOB" : "--";
   band.classList.toggle("oob", !!st.oob);
-  $("#mode").textContent = st.mode || "--";
+  const mode = $("#mode");
+  mode.textContent = st.mode || "--";
   const tm = $("#tune-mark");
   tm.hidden = !st.tuning;
   tm.textContent = st.tuning && !st.tuneMine ? `TUNE · ${st.tuneBy}` : "TUNE";
@@ -233,19 +214,17 @@ function renderState() {
   const lockTitle = tuneLock ? t("tune-locked").replace(/\{ ?\$who ?\}/, st.tuneBy || "?") : "";
 
   const locked = !running || st.ptt || tuneLock;
-  $$("#bands .btn").forEach((e) => {
-    e.disabled = locked;
-    e.classList.toggle("on", Number(e.dataset.idx) === st.band);
-    e.title = tuneLock ? lockTitle : locked ? t("bands-locked") : "";
-  });
-  $$("#modes .btn").forEach((e) => {
-    e.disabled = locked;
-    e.classList.toggle("on", e.dataset.mode === st.mode);
-  });
-  $$("[data-step], #freq-input-btn").forEach((e) => (e.disabled = !running || tuneLock));
+  band.disabled = locked;
+  band.title = tuneLock ? lockTitle : locked ? t("bands-locked")
+    : (st.oob ? t("out-of-band") + "\n" : "") + t("band-select");
+  mode.disabled = locked;
+  mode.title = tuneLock ? lockTitle : t("mode-select");
+  if (menuFor && menuFor.disabled) closeMenu();
+  else if (menuFor) markMenu();
+  $("#freq-input-btn").disabled = !running || tuneLock;
   $("#vfo").disabled = !running || st.ptt || tuneLock;
   $("#freq").classList.toggle("locked", tuneLock);
-  $("#freq").setAttribute("title", lockTitle);
+  $("#freq").setAttribute("title", tuneLock ? lockTitle : t("web-freq-hint"));
   $("#rigctld").disabled = tuneLock;
   $("#profile").disabled = tuneLock;
 
@@ -318,6 +297,74 @@ function renderState() {
 }
 const startTime = Date.now();
 
+// ---------------------------------------------------------------- band/mode menu
+
+let menuFor = null;        // button whose menu is open
+
+function bandItems() {
+  return cfg.bands.flatMap((b, i) => b.enabled
+    ? [{ label: b.name, title: b.recall, on: () => st.band === i, pick: () => send({ c: "band", idx: i }) }]
+    : []);
+}
+function modeItems() {
+  return cfg.modes.map((m, i) => ({
+    label: m, sep: i === cfg.modesMain && i > 0, on: () => st.mode === m, pick: () => send({ c: "mode", mode: m }),
+  }));
+}
+
+function openMenu(anchor, items) {
+  const menu = $("#menu");
+  menu.replaceChildren(...items.flatMap((it) => {
+    const b = el("button", { type: "button", className: "btn", title: it.title || "",
+      onclick: () => { closeMenu(); it.pick(); } }, it.label);
+    b.setAttribute("role", "menuitemradio");
+    b._on = it.on;
+    return it.sep ? [el("div", { className: "sep" }), b] : [b];
+  }));
+  menu.style.setProperty("--cols", Math.min(3, items.length));
+  menuFor = anchor;
+  anchor.setAttribute("aria-expanded", "true");
+  markMenu();
+  menu.hidden = false;
+  // Below the display entry; above it or clamped where there is no room.
+  const r = anchor.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  const below = r.bottom + 4;
+  menu.style.top = `${below + h <= innerHeight - 8 ? below : Math.max(8, r.top - h - 4)}px`;
+  const cur = $(".on", menu) || $(".btn", menu);
+  if (cur) cur.focus({ preventScroll: true });
+}
+function markMenu() {
+  $$("#menu .btn").forEach((b) => {
+    const on = !!(b._on && b._on());
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", on);
+  });
+}
+function closeMenu() {
+  if (!menuFor) return;
+  menuFor.removeAttribute("aria-expanded");
+  menuFor = null;
+  $("#menu").hidden = true;
+}
+
+for (const [id, items] of [["#band", bandItems], ["#mode", modeItems]]) {
+  $(id).addEventListener("click", (ev) => {
+    const btn = ev.currentTarget;
+    if (menuFor === btn) return closeMenu();
+    closeMenu();
+    if (cfg && st) openMenu(btn, items());
+  });
+}
+// Outside click, scrolling or resizing closes the menu.
+document.addEventListener("pointerdown", (ev) => {
+  const t = ev.target instanceof Element ? ev.target : null;
+  if (menuFor && !(t && (t.closest("#menu") || t === menuFor))) closeMenu();
+}, true);
+addEventListener("resize", closeMenu);
+addEventListener("scroll", closeMenu, true);
+
 // ---------------------------------------------------------------- actions
 
 function setFreq(hz) {
@@ -347,14 +394,14 @@ freqBox.addEventListener("click", (ev) => {
   stepFreq((up ? 1 : -1) * 10 ** Number(d.dataset.pow));
 });
 
-$$("[data-step]").forEach((b) =>
-  b.addEventListener("click", () => stepFreq(Number(b.dataset.step) * Number($("#step").value))));
-
 document.addEventListener("keydown", (ev) => {
+  // Esc always switches to receive; it also closes an open menu.
+  if (ev.key === "Escape") closeMenu();
   if (ev.target.closest("input, select, dialog")) return;
   if (ev.key === "Escape") send({ c: "abort" });
-  else if (ev.key === "ArrowUp") { ev.preventDefault(); stepFreq(Number($("#step").value)); }
-  else if (ev.key === "ArrowDown") { ev.preventDefault(); stepFreq(-Number($("#step").value)); }
+  // ↑/↓: default step from the settings, like in the GUI.
+  else if (ev.key === "ArrowUp" && cfg) { ev.preventDefault(); stepFreq(cfg.freqStep); }
+  else if (ev.key === "ArrowDown" && cfg) { ev.preventDefault(); stepFreq(-cfg.freqStep); }
 });
 
 $("#vfo").addEventListener("click", () => send({ c: "vfo" }));

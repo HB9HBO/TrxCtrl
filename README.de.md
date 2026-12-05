@@ -106,7 +106,9 @@ trxctrl --web-port 8080 --web-all   # nur für diesen Start: anderer Port, aus d
 ```
 
 Danach `http://<rechner>:8073/` öffnen. Alle Browser sehen denselben Zustand; Frequenz, Band,
-Mode, VFO, Leistung, Audio, rigctld und Profil sind bedienbar. Die Einstellungen (⚙) entsprechen
+Mode, VFO, Leistung, Audio, rigctld und Profil sind bedienbar. Wie in der GUI wird im Display
+bedient: Mausrad oder Tippen auf die obere/untere Hälfte einer Ziffer ändert diese Stelle, „MHz“
+öffnet die Frequenzeingabe, Band und Mode werden per Klick gewählt; ↑/↓ = Standardschritt. Die Einstellungen (⚙) entsprechen
 denen der GUI (Profile, Allgemein, rigctld inkl. Modellsuche und Verbindungstest, Audio, Tune,
 Bänder) plus Web-Oberfläche. Werden rigctld-Einstellungen bei laufendem rigctld geändert, bietet
 die Seite einen Neustart an.

@@ -428,7 +428,7 @@ Zusätzliches Frontend im Browser, z. B. für Bedienung vom Tablet oder Handy im
 |---|---|
 | WEB-1 | Start mit `trxctrl --web` (optional zusätzlich zur GUI, z. B. per Einstellung „Web-Oberfläche aktivieren“). Eingebauter HTTP-Server, keine externe Software nötig. |
 | WEB-2 | Adresse und Port einstellbar; Standard nur lokal (`127.0.0.1`), analog zu „nur lokal“ bei rigctld (R-6). |
-| WEB-3 | Funktionsumfang wie das Hauptfenster: Frequenz (inkl. Schrittweise ändern), Mode, Band, VFO, Leistung, Messanzeigen, PTT, Tune, rigctld-Status und Ein/Aus, Profilwechsel. |
+| WEB-3 | Funktionsumfang wie das Hauptfenster: Frequenz (inkl. Schrittweise ändern), Mode, Band, VFO, Leistung, Messanzeigen, PTT, Tune, rigctld-Status und Ein/Aus, Profilwechsel. Bedient wird wie in der GUI im Display: Ziffern per Mausrad oder Tippen auf die obere/untere Hälfte, Klick auf „MHz“ öffnet die Frequenzeingabe, Band und Mode werden durch Klick auf ihre Anzeige gewählt (Auswahlliste, H-2, B-1); ↑/↓ = Standardschritt. Keine separaten Bedienknöpfe für Frequenz, Band und Mode. |
 | WEB-4 | Live-Aktualisierung der Anzeigen ohne Neuladen (WebSocket oder Server-Sent Events). |
 | WEB-5 | Bedienbar auf Touch-Geräten (große Schaltflächen, responsives Layout); Hell/Dunkel und Display-Farbe wie in den Einstellungen (C-6, C-7). |
 | WEB-6 | Sicherheit: Senden (PTT, Tune) aus dem Netzwerk nur nach Anmeldung (z. B. Passwort/Token in den Einstellungen). Bei Verbindungsabbruch des Browsers während PTT wird sofort auf Empfang geschaltet (Q-1). Optional HTTPS. |
