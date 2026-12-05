@@ -46,7 +46,7 @@ retried every few seconds.
 ## 3. Install with Debian's Hamlib
 
 ```sh
-sudo apt install ./trxctrl-headless_0.4.2-1_arm64.deb     # or the package chosen above
+sudo apt install ./trxctrl-headless_0.4.3-1_arm64.deb     # or the package chosen above
 sudo apt install pipewire-pulse wireplumber               # only without desktop
 sudo usermod -aG dialout $USER                            # access to serial ports
 sudo reboot                                               # the new group applies after a new login
@@ -64,7 +64,7 @@ A self-compiled Hamlib is usually in `/usr/local` (`/usr/local/bin/rigctld`,
   fail with `symbol lookup error: … undefined symbol: …`.
 
 ```sh
-sudo apt install --no-install-recommends ./trxctrl-headless_0.4.2-1_arm64.deb
+sudo apt install --no-install-recommends ./trxctrl-headless_0.4.3-1_arm64.deb
 # --no-install-recommends also leaves out the sound server: install it explicitly
 sudo apt install pipewire-pulse wireplumber
 sudo usermod -aG dialout $USER

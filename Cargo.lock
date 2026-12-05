@@ -4403,7 +4403,7 @@ dependencies = [
 
 [[package]]
 name = "trxctrl"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -4418,7 +4418,7 @@ dependencies = [
 
 [[package]]
 name = "trxctrl-core"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "dirs",
  "libc",
@@ -4435,7 +4435,7 @@ dependencies = [
 
 [[package]]
 name = "trxctrl-gui"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "eframe",
  "egui",
@@ -4447,7 +4447,7 @@ dependencies = [
 
 [[package]]
 name = "trxctrl-tui"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "libc",
  "ratatui",
@@ -4459,7 +4459,7 @@ dependencies = [
 
 [[package]]
 name = "trxctrl-web"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "axum",
  "libc",
