@@ -54,6 +54,16 @@ sudo reboot                                               # the new group applie
 
 Use `apt` with the path `./…`, not `dpkg -i`: only `apt` installs the dependencies.
 
+If the package is in your home directory, `apt` may print
+`Notice: Download is performed unsandboxed as root as file '…' couldn't be accessed by user '_apt'`.
+This is harmless: `apt` reads files with the restricted user `_apt`, which cannot read your home
+directory, and falls back to root. To avoid the notice, copy the package to `/tmp` first:
+
+```sh
+cp trxctrl-headless_0.4.3-1_arm64.deb /tmp/
+sudo apt install /tmp/trxctrl-headless_0.4.3-1_arm64.deb
+```
+
 ## 4. Install with a self-compiled Hamlib
 
 A self-compiled Hamlib is usually in `/usr/local` (`/usr/local/bin/rigctld`,
